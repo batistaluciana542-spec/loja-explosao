@@ -290,6 +290,46 @@ function normalizeArray(v){
  return Array.isArray(v)?v.filter(Boolean).map(String).slice(0,8):[];
 }
 
+function renderIsaacObservation(){
+ const box=$("isaacObservation");
+ if(!box)return;
+ const o=state.isaacObservation||{};
+ const health=o.health||{};
+ const sys=o.system||{};
+ const conv=o.conversation||{};
+ const cards=[
+  ["CONEXÃO",o.available?"ONLINE":"INDISPONÍVEL",o.source||""],
+  ["VOZ",sys.voice?"CONFIGURADA":"NÃO CONFIRMADA",sys.voice?"/api/tts disponível":"status não confirmado"],
+  ["CONVERSAS",String(conv.messages||conv.totalMessages||0),"mensagens observadas"],
+  ["MEMÓRIA",String(o.memory?.facts??0),"fatos no núcleo"],
+  ["APRENDIZADO",String(o.memory?.learnedExamples??0),"exemplos"],
+  ["TELEMETRIA",String((o.telemetry||[]).length),"eventos recentes"],
+  ["LOGS",String((o.logs||[]).length),"eventos recentes"],
+  ["FALHAS",String((o.errors||[]).length),"sinais detectados"]
+ ];
+ box.innerHTML='<div class="observationGrid">'+cards.map(c=>'<div class="obsCard"><label>'+esc(c[0])+'</label><strong>'+esc(c[1])+'</strong><small>'+esc(c[2])+'</small></div>').join('')+'</div>'+
+ '<div class="obsSummary">'+((o.summary||[]).slice(-12).reverse().map(x=>'<div class="obsItem"><time>'+esc(x.time||"")+'</time><b>'+esc(x.kind||"OBSERVAÇÃO")+'</b><span>'+esc(x.text||"")+'</span></div>').join('')||'<div class="emptyThought">Aguardando dados reais do Isaac.</div>')+'</div>';
+}
+
+async function refreshIsaacObservation(){
+ try{
+  const r=await fetch('/api/isaac-observation?limit=80',{cache:'no-store'});
+  const data=await r.json();
+  if(!data?.ok)throw new Error(data?.error||'observação indisponível');
+  state.isaacObservation=data;
+  state.environment.isaacObservation=data.summary||[];
+  renderIsaacObservation();
+  update();
+  persist();
+  return data;
+ }catch(e){
+  state.isaacObservation={...(state.isaacObservation||{}),available:false,status:'erro',errors:[...(state.isaacObservation?.errors||[]),String(e?.message||e)].slice(-8)};
+  renderIsaacObservation();
+  return null;
+}
+}
+
+
 function renderOperationalThinking(){
  const box=$("operationalThinking");
  if(!box)return;
@@ -354,6 +394,7 @@ async function realAgentCall({
   mission:state.mission,
   state:{
    environment:state.environment,
+   isaacObservation:state.isaacObservation,
    ideas:state.ideas.slice(-25),
    decision:state.decision,
    lastAction:state.lastAction,
@@ -690,6 +731,7 @@ async function continuousAgentDialogue(){
           mission:state.mission,
           state:{
             environment:state.environment,
+            isaacObservation:state.isaacObservation,
             ideas:state.ideas.slice(-12),
             decision:state.decision,
             lastAction:state.lastAction,
@@ -740,8 +782,11 @@ restore().catch(()=>{});
 window.__ISAAC_HEARTBEAT=Date.now();
 renderConversation();
 renderOperationalThinking();
+renderIsaacObservation();
 update();
 persist();
+refreshIsaacObservation();
+setInterval(refreshIsaacObservation,12000);
 continuousAgentDialogue();
 boot();
 
