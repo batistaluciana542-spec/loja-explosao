@@ -54,6 +54,8 @@ async function cycle(){
   {agent:"PESQUISADOR",text:"Questiona se há contexto suficiente para agir agora."},
   {agent:"CONSTRUTOR",text:"Prefere um passo pequeno que possa ser desfeito."},
   {agent:"CRÍTICO",text:"Rejeita ações sem benefício ou verificação claros."},
+  {agent:"RED TEAM",text:"Tenta encontrar uma alternativa ou uma falha escondida na favorita."},
+  {agent:"GUARDIÃO",text:"Bloqueia passos de alto risco ou que precisem de autorização."},
   {agent:"ESTRATEGISTA",text:"Compara as opções e prepara a decisão."}
  ]);
  await speak("strategist",`Decisão provisória: “${best.text}” com prioridade ${best.score}/100. Se a verificação não confirmar o resultado, o plano será refeito.`,"decisão provisória");
