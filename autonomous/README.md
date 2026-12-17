@@ -70,3 +70,23 @@ Nunca coloque a chave do OpenRouter no frontend ou no GitHub.
 ## Origem do projeto
 
 Este módulo implementa conceitos gerais de engenharia de agentes, planejamento, crítica, verificação, recuperação de falhas e coordenação multiagente. Não copia prompts proprietários ou material vazado.
+
+## Camadas soberanas v2
+
+- `sovereign-orchestrator.js`: hierarquia, handoff, prioridades, registro de decisões, gate de ações e consolidação parcial.
+- `agenda-engine.js`: validação de eventos, conflitos, buffer, prioridade e exportação RFC 5545.
+- `memory-system.js`: memória curta/episódica/semântica/procedural, projetos, expiração, deduplicação, busca local, exportação e modo amnésia.
+- `tool-runtime.js`: sanitização, dry-run, timeout, limite de chamadas e diagnóstico de falhas.
+- `sovereign-tests.js`: teste de comunicação entre múltiplos agentes e conflito de agenda.
+
+### Princípios de operação
+
+1. O contexto implícito nunca é assumido: handoffs carregam objetivo, conteúdo, prioridade, origem e destino.
+2. Decisões fechadas são registradas para evitar rediscussão inútil.
+3. Mensagens concorrentes são ordenadas por prioridade soberana.
+4. Timeout produz consolidação parcial segura, nunca sucesso inventado.
+5. Falhas de ferramenta são registradas com diagnóstico técnico.
+6. A memória permanente é filtrada e separada do histórico temporário.
+7. Agenda usa America/Sao_Paulo, valida passado/conflitos e exporta texto/ICS.
+8. Ferramentas passam por sanitização, timeout, dry-run e limite de chamadas.
+9. A interface continua exibindo justificativas operacionais, não cadeia de pensamento privada.
