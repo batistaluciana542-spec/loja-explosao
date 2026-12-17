@@ -30,7 +30,18 @@
 
   <section class="agents" id="agents"></section>
 
-  <section class="panel controls"><div class="panelHead"><span>CONTROLES SOBERANOS</span><span>RIGOR E AUDITORIA</span></div><button data-rigor="moderado">MODERADO</button><button data-rigor="estrito">ESTRITO</button><button data-rigor="executivo">EXECUTIVO</button><button id="thinkingToggle">PENSAMENTO OPERACIONAL</button><button id="auditBtn">AUDITAR</button></section>
+  <section class="panel connections">
+  <div class="panelHead"><span>CONEXÕES SOBERANAS</span><span>fontes externas são insumos</span></div>
+  <div class="connectionGrid">
+    <div class="connectionCard"><b>PESQUISA AUDITADA</b><input id="researchInput" placeholder="Tema para pesquisar"><button id="researchBtn">PESQUISAR</button></div>
+    <div class="connectionCard"><b>ARQUIVOS LOCAIS</b><input id="localFile" type="file" accept=".json,.txt,.csv,.ics"><small>JSON · TXT · CSV · ICS · leitura local</small></div>
+    <div class="connectionCard"><b>CALENDÁRIO / FERIADOS</b><button id="holidaysBtn">CARREGAR FERIADOS BR</button><small>America/Sao_Paulo · leitura antes de planejar</small></div>
+  </div>
+  <div id="connectionState" class="connectionState"></div>
+  <div id="connectionResult" class="connectionResult">Pronto para conectar uma fonte.</div>
+</section>
+
+<section class="panel controls"><div class="panelHead"><span>CONTROLES SOBERANOS</span><span>RIGOR E AUDITORIA</span></div><button data-rigor="moderado">MODERADO</button><button data-rigor="estrito">ESTRITO</button><button data-rigor="executivo">EXECUTIVO</button><button id="thinkingToggle">PENSAMENTO OPERACIONAL</button><button id="auditBtn">AUDITAR</button></section>
 
   <section class="panel executive"><div class="panelHead"><span>RESUMO EXECUTIVO</span><span>resultado soberano</span></div><div id="executiveSummary">0 compromissos · 0h ocupadas · 16h livres</div><button id="exportIcs">EXPORTAR .ICS</button></section>
 
@@ -53,5 +64,6 @@
 document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("interventionBtn"),i=document.getElementById("interventionInput"),e=document.getElementById("exportIcs"),cmd=document.getElementById("commandInput"),cmdBtn=document.getElementById("commandBtn"),result=document.getElementById("commandResult");b.onclick=()=>{if(i.value.trim()&&window.sovereignControl){window.sovereignControl.intervene(i.value.trim());i.value=""}};cmdBtn.onclick=()=>{const r=window.sovereignControl?.command(cmd.value);result.textContent=typeof r==="string"?r:JSON.stringify(r);cmd.value=""};cmd.addEventListener("keydown",x=>{if(x.key==="Enter")cmdBtn.click()});document.querySelectorAll("[data-rigor]").forEach(x=>x.onclick=()=>window.sovereignControl?.setRigor(x.dataset.rigor));document.getElementById("thinkingToggle").onclick=()=>{const r=window.sovereignControl?.command("/pensamento on");result.textContent=r};document.getElementById("auditBtn").onclick=()=>{const r=window.sovereignControl?.command("/auditar");result.textContent=r};e.onclick=()=>{const events=window.sovereignControl?.agenda?.()||[];const lines=["BEGIN:VCALENDAR","VERSION:2.0"];for(const x of events){const f=d=>new Date(d).toISOString().replace(/[-:]/g,"").replace(/\\.\\d{3}Z$/,"Z");lines.push("BEGIN:VEVENT","UID:"+(x.id||x.title)+"@isaac","DTSTART:"+f(x.start),"DTEND:"+f(x.end),"SUMMARY:"+String(x.title||"").replace(/[\\r\\n]/g," "),"END:VEVENT")}lines.push("END:VCALENDAR");const blob=new Blob([lines.join("\\r\\n")],{type:"text/calendar"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="isaac-agenda.ics";a.click();URL.revokeObjectURL(url)};});
 </script>
 <script type="module" src="./app.js"></script>
+<script type="module" src="./connections.js"></script>
 </body>
 </html>
