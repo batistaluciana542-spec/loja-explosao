@@ -13,6 +13,7 @@ import { idempotencyKey, begin as beginIdempotency, finish as finishIdempotency,
 import { inspectExternalText, redact, securityGate } from "./security-governance.js";
 import { BudgetGuard, qualityScore } from "./performance.js";
 import { auditAgent } from "./audit-agent.js";
+import { vetoProposal, judgeProposal, silentResearch, planB, preferences, rememberPreference, intervention, executiveSummary } from "./agenda-governance.js";
 
 const AGENTS=[
  {id:"orchestrator",name:"ORQUESTRADOR IA",role:"autoridade deliberativa central",color:"IA"},
@@ -150,11 +151,15 @@ function update(){
   ["Modelo",state.ai.model||"não conectado"],
   ["Chamadas IA",String(state.ai.calls)],
   ["Confiança",state.ai.confidence?state.ai.confidence+"/100":"não disponível"],
+  ["Tempo etapa",state.ai.elapsedMs+" ms"],
   ["Prioridade",state.environment.prioridade],
   ["Contexto",state.environment.contexto],
   ["Pendências",state.environment.pendencias.join(", ")||"nenhuma conhecida"],
   ["Evidências",state.environment.evidencias.join(" · ")||"nenhuma coletada"],
   ["Última ação",state.lastAction],
+  ["Tempo última etapa",state.ai.elapsedMs+" ms"],
+  ["Regra agenda",state.agendaRules.maxProductiveHours+"h/dia · "+state.agendaRules.bufferMinutes+" min entre compromissos"],
+  ["Preferências",JSON.stringify(preferences())],
   ["Decisão",state.decision||"ainda não decidida"],
   ["Memórias",String(state.memories)],
   ["Saúde da memória",JSON.stringify(memoryHealth())],
@@ -210,6 +215,7 @@ async function realAgentCall({
  instruction
 }){
  if(isDisabled(fromId)){ audit({kind:"agent_blocked",cycle:state.cycle,agent:fromId,reason:"reputação baixa"}); log("SOBERANO","Agente "+name(fromId)+" bloqueado por baixa confiabilidade.","reputação"); return null; }
+ const startedAt=performance.now();
  state.ai.phase=phase;
  update();
  setActive([fromId]);
@@ -250,6 +256,7 @@ async function realAgentCall({
 
  state.ai.calls++;
  if(!r.ok){
+  state.ai.elapsedMs=Math.round(performance.now()-startedAt);
   scoreAgent(fromId,false);
   audit({kind:"agent_failure",cycle:state.cycle,agent:fromId,phase,error:r.reason});
   state.ai.enabled=false;
@@ -260,6 +267,7 @@ async function realAgentCall({
  }
 
  state.ai.enabled=true;
+ state.ai.elapsedMs=Math.round(performance.now()-startedAt);
  scoreAgent(fromId,true);
  audit({kind:"agent_success",cycle:state.cycle,agent:fromId,phase,confidence:r.data?.confianca||0});
  state.ai.model=r.model||"OpenRouter";
@@ -344,6 +352,8 @@ async function cycle(){
 
  state.debates++;
 
+ const facts=silentResearch(state.agenda);
+ log("PESQUISADOR","Pesquisa silenciosa: "+facts.join(" | "),"3 fatos confirmados antes do debate");
  const decision=await realAgentCall({
   role:"ORQUESTRADOR IA / SOBERANO",
   phase:"DECISÃO",
@@ -352,6 +362,20 @@ async function cycle(){
  });
 
  const chosenAction=String(decision?.acao||"observar e aguardar evidência melhor");
+ const proposedEvent=decision?.evento||decision?.compromisso||null;
+ if(proposedEvent){
+  const verdict=judgeProposal({proposal:{...proposedEvent,text:chosenAction,estimatedMinutes:proposedEvent.estimatedMinutes||60},events:state.agenda});
+  audit({kind:"agenda_veto",cycle:state.cycle,score:verdict.score,approved:verdict.approved,errors:verdict.errors});
+  if(!verdict.approved){
+   talk("orchestrator","builder","PROPOSTA REJEITADA. Refazer antes de apresentar ao usuário: "+verdict.errors.join(" | "),"VETO SOBERANO");
+   state.decision="refazer proposta de agenda";
+  } else {
+   const pb=planB(proposedEvent,state.agenda);
+   state.agenda.push({...proposedEvent,id:proposedEvent.id||"agenda-"+Date.now(),planB:pb});
+   rememberPreference("approved",proposedEvent.title||"compromisso aprovado");
+   talk("orchestrator","executor","Compromisso aprovado pelo Juiz ("+verdict.score+"/10). Plano B: "+(pb.start||pb.reason),"AGENDA APROVADA");
+  }
+ }
  const actionSecurity=securityGate(chosenAction,{readOnly:state.dryRun,approved:false});
  const gate=orchestrator.approveAction({action:chosenAction,data:{mission:state.mission}});
  const finalGate={allowed:gate.allowed&&actionSecurity.allowed,verdict:(gate.allowed&&actionSecurity.allowed)?"APROVADO":"BLOQUEADO",reason:actionSecurity.allowed?gate.reason:actionSecurity.reason};
