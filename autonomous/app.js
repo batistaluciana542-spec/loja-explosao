@@ -4,6 +4,8 @@ const AGENTS=[
  {id:"researcher",name:"PESQUISADOR",role:"verifica contexto e evidências",color:"PESQUISA"},
  {id:"builder",name:"CONSTRUTOR",role:"transforma ideias em planos",color:"PLANO"},
  {id:"critic",name:"CRÍTICO",role:"procura falhas",color:"AVALIAR"},
+ {id:"redteam",name:"RED TEAM",role:"discorda e tenta quebrar o plano",color:"CONTRAPROVA"},
+ {id:"guardian",name:"GUARDIÃO",role:"confere limites e segurança",color:"PROTEÇÃO"},
  {id:"strategist",name:"ESTRATEGISTA",role:"define prioridade",color:"DECISÃO"},
  {id:"executor",name:"EXECUTOR",role:"realiza a próxima ação",color:"EXECUTOR"},
  {id:"verifier",name:"VERIFICADOR",role:"confirma o resultado",color:"VERIFICAÇÃO"},
@@ -17,8 +19,10 @@ const agentEl={};
 AGENTS.forEach(a=>{const d=document.createElement("article");d.className="agent";d.id="agent-"+a.id;d.innerHTML=`<div class="bar"></div><span class="state">AGUARDANDO</span><h3>${a.name}</h3><p>${a.role}</p>`;$("agents").appendChild(d);agentEl[a.id]=d});
 function wait(ms){return new Promise(r=>setTimeout(r,ms))}
 function stamp(){return new Date().toLocaleTimeString("pt-BR")}
-function log(agent,message,meta=""){const d=document.createElement("div");d.className="event";d.innerHTML=`<time>${stamp()}</time><div><div class="who">${agent}</div><div class="msg">${escapeHtml(message)}</div>${meta?`<div class="meta">${escapeHtml(meta)}</div>`:""}</div>`;activity.appendChild(d);while(activity.children.length>180)activity.firstChild.remove();activity.scrollTop=activity.scrollHeight;$("activityCount").textContent=activity.children.length+" eventos";state.history.push({time:Date.now(),agent,message});}
+function log(agent,message,meta=""){const d=document.createElement("div");d.className="event";d.innerHTML=`<time>${stamp()}</time><div><div class="who">${agent}</div><div class="msg">${escapeHtml(message)}</div>${meta?`<div class="meta">${escapeHtml(meta)}</div>`:""}</div>`;activity.appendChild(d);while(activity.children.length>180)activity.firstChild.remove();activity.scrollTop=activity.scrollHeight;$("activityCount").textContent=activity.children.length+" eventos";state.history.push({time:Date.now(),agent,message});persist();}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]))}
+function persist(){try{localStorage.setItem("isaac-autonomous-state",JSON.stringify({cycle:state.cycle,debates:state.debates,actions:state.actions,verified:state.verified,memories:state.memories,lastAction:state.lastAction,history:state.history.slice(-120)}))}catch(_){}}
+function restore(){try{const x=JSON.parse(localStorage.getItem("isaac-autonomous-state")||"null");if(x){state.cycle=Number(x.cycle)||0;state.debates=Number(x.debates)||0;state.actions=Number(x.actions)||0;state.verified=Number(x.verified)||0;state.memories=Number(x.memories)||0;state.lastAction=x.lastAction||"nenhuma";if(Array.isArray(x.history))x.history.slice(-60).forEach(e=>log(e.agent,e.message,"recuperado da memória local"))}}catch(_){}}
 async function speak(agent,message,meta){AGENTS.forEach(a=>agentEl[a.id].classList.remove("active"));agentEl[agent.toLowerCase()]?.classList.add("active");agentEl[agent.toLowerCase()]?.querySelector(".state")&&(agentEl[agent.toLowerCase()].querySelector(".state").textContent="TRABALHANDO");log(AGENTS.find(a=>a.id===agent)?.name||agent,message,meta);await wait(280+Math.random()*420)}
 function idle(){AGENTS.forEach(a=>{agentEl[a.id].classList.remove("active");agentEl[a.id].querySelector(".state").textContent="AGUARDANDO"})}
 function update(){ $("cycle").textContent="CICLO "+state.cycle;$("metricIdeas").textContent=state.ideas.length;$("metricDebates").textContent=state.debates;$("metricActions").textContent=state.actions;$("metricVerified").textContent=state.verified;$("metricMemory").textContent=state.memories;$("missionTitle").textContent=state.mission;$("missionSub").textContent=state.lastAction==="nenhuma"?"O núcleo está avaliando o ambiente antes de decidir.":"Último movimento: "+state.lastAction;$("state").innerHTML=[["Missão",state.mission],["Prioridade",state.environment.prioridade],["Contexto",state.environment.contexto],["Pendências",state.environment.pendencias.length?state.environment.pendencias.join(", "):"nenhuma conhecida"],["Última ação",state.lastAction],["Memória acumulada",String(state.memories)],["Regra ativa","observar → propor → criticar → decidir → agir → verificar → aprender"]].map(x=>`<div class="stateRow"><label>${escapeHtml(x[0])}</label><div>${escapeHtml(x[1])}</div></div>`).join("")}
@@ -42,6 +46,8 @@ async function cycle(){
  const debateCards=state.ideas.slice(0,3).map((i,n)=>({agent:["EXPLORADOR","PESQUISADOR","CONSTRUTOR"][n],text:i.text+" | pontuação preliminar "+i.score+"/100"}));
  showDebate(debateCards);
  await speak("critic","Vou contestar cada proposta: benefício, custo, risco, reversibilidade e possibilidade de verificar o resultado.","rodada de crítica");
+ await speak("redteam","Não concordo automaticamente com a favorita. Se houver uma alternativa melhor, vou tentar derrubar a primeira escolha.","teste adversarial");
+ await speak("guardian","Antes da execução, confirmo que o passo é reversível, limitado e não exige uma autorização que não foi dada.","checagem de limites");
  state.debates++;state.ideas.sort((a,b)=>b.score-a.score);const best=state.ideas[0];
  showDebate([
   {agent:"EXPLORADOR",text:"Propõe explorar a oportunidade mais promissora.",selected:best===state.ideas[0]},
@@ -71,4 +77,4 @@ async function boot(){
  await wait(500);
  while(true){try{await cycle()}catch(e){log("NÚCLEO","Falha controlada no ciclo: "+e.message);state.lastAction="recuperação após falha";update()}await wait(1800)}
 }
-update();boot();
+restore();update();boot();
