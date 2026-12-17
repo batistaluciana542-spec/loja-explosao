@@ -10,7 +10,7 @@
 <main id="observerApp">
 <header class="observerTop">
   <div><span class="pulse"></span><strong>ISAAC PENSAMENTOS</strong><small>laboratório autônomo de evolução do Isaac</small></div>
-  <div class="live"><i></i> AO VIVO <span id="cycle">CICLO 0</span></div>
+  <div class="live"><i></i> AO VIVO <span id="cycle">CICLO 0</span><button id="downloadConversation" type="button" title="Baixar conversa">BAIXAR CONVERSA</button></div>
 </header>
 
 <section class="conversation panel">
@@ -214,6 +214,68 @@ setTimeout(()=>{
 },1200);
 
 setInterval(poll,500);
+</script>
+<script>
+(function(){
+ const btn=document.getElementById("downloadConversation");
+ if(!btn)return;
+ btn.addEventListener("click",function(){
+  let state=null;
+  try{state=JSON.parse(localStorage.getItem("isaac-autonomous-state")||"null")}catch(_){}
+  const conversation=Array.isArray(state?.conversation)?state.conversation:[];
+  const internal=Array.isArray(state?.internal)?state.internal:[];
+  const names={orchestrator:"ORQUESTRADOR IA",observer:"OBSERVADOR",explorer:"EXPLORADOR",researcher:"PESQUISADOR",builder:"CONSTRUTOR",critic:"CRÍTICO",redteam:"RED TEAM",guardian:"GUARDIÃO",strategist:"ESTRATEGISTA",executor:"EXECUTOR",verifier:"VERIFICADOR",memory:"MEMÓRIA"};
+  const lines=[];
+  lines.push("ISAAC PENSAMENTOS");
+  lines.push("Laboratório autônomo de evolução do Isaac");
+  lines.push("Ciclo atual: "+(state?.cycle||0));
+  lines.push("Exportado em: "+new Date().toLocaleString("pt-BR"));
+  lines.push("");
+  lines.push("===== CONVERSA DOS AGENTES =====");
+  conversation.forEach((x,i)=>{
+   lines.push("");
+   lines.push("#"+(i+1)+" ["+new Date(x.time||Date.now()).toLocaleString("pt-BR")+"]");
+   lines.push((names[x.from]||x.from||"NÚCLEO")+" → "+(names[x.to]||x.to||"NÚCLEO"));
+   lines.push(x.message||"");
+  });
+  lines.push("");
+  lines.push("===== DELIBERAÇÕES OPERACIONAIS =====");
+  internal.forEach((x,i)=>{
+   lines.push("");
+   lines.push("#"+(i+1)+" "+(x.agent||"NÚCLEO")+" · "+(x.phase||""));
+   const fields=[
+    ["CONFIANÇA",x.confianca],
+    ["PREMISSAS",x.premissas],
+    ["FATOS",x.fatos],
+    ["HIPÓTESES",x.hipoteses],
+    ["INFERÊNCIA",x.inferencia],
+    ["AUTOCRÍTICA",x.autocritica],
+    ["CONTRAEXEMPLO",x.contraexemplo],
+    ["RISCOS",x.riscos],
+    ["PLANO B",x.planoB],
+    ["IMPACTO DE 2ª ORDEM",x.impactoSegundaOrdem],
+    ["DESCARTADO",x.oQueFoiDescartado],
+    ["NÃO SABE",x.oQueNaoSabe],
+    ["SÍNTESE",x.sintese]
+   ];
+   fields.forEach(([label,value])=>{
+    if(value!==undefined&&value!==null&&value!==""){
+     lines.push(label+": "+(Array.isArray(value)?value.join(" · "):value));
+    }
+   });
+  });
+  const blob=new Blob(["\ufeff"+lines.join("\n")],{type:"text/plain;charset=utf-8"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  const stamp=new Date().toISOString().replace(/[:.]/g,"-");
+  a.href=url;
+  a.download="isaac-pensamentos-"+stamp+".txt";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ });
+})();
 </script>
 </body>
 </html>
