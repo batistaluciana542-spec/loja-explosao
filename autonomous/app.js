@@ -809,8 +809,7 @@ async function continuousAgentDialogue(){
           state.ai.calls++;
         }
         if(externalResult.ok){
-          r=externalResult;
-          d=r.data;
+          d=externalResult.data;
           state.ai.enabled=true;
           state.ai.model=r.model||"OpenRouter";
           state.ai.confidence=Number(d.confianca)||0;
