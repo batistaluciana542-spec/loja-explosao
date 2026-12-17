@@ -14,6 +14,7 @@
   </header>
 
   <section class="mission">
+    <div class="intervention"><input id="interventionInput" placeholder="Intervenção imediata, ex.: Quero a manhã livre"><button id="interventionBtn">RECALCULAR</button></div>
     <div class="eyebrow">MISSÃO ATUAL</div>
     <h1 id="missionTitle">Observando o ambiente...</h1>
     <p id="missionSub">O núcleo está formando contexto antes de decidir qualquer ação.</p>
@@ -27,6 +28,8 @@
   </section>
 
   <section class="agents" id="agents"></section>
+
+  <section class="panel executive"><div class="panelHead"><span>RESUMO EXECUTIVO</span><span>resultado soberano</span></div><div id="executiveSummary">0 compromissos · 0h ocupadas · 16h livres</div><button id="exportIcs">EXPORTAR .ICS</button></section>
 
   <section class="debate panel"><div class="panelHead"><span>CONSELHO MULTIAGENTE</span><span id="debateStatus">aguardando</span></div><div id="debate" class="debateGrid"></div></section>
 
@@ -43,6 +46,9 @@
     </aside>
   </section>
 </main>
+<script>
+document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("interventionBtn"),i=document.getElementById("interventionInput"),e=document.getElementById("exportIcs");b.onclick=()=>{if(i.value.trim()&&window.sovereignControl){window.sovereignControl.intervene(i.value.trim());i.value=""}};e.onclick=()=>{const events=window.sovereignControl?.agenda?.()||[];const lines=["BEGIN:VCALENDAR","VERSION:2.0"];for(const x of events){const f=d=>new Date(d).toISOString().replace(/[-:]/g,"").replace(/\\.\\d{3}Z$/,"Z");lines.push("BEGIN:VEVENT","UID:"+(x.id||x.title)+"@isaac","DTSTART:"+f(x.start),"DTEND:"+f(x.end),"SUMMARY:"+String(x.title||"").replace(/[\\r\\n]/g," "),"END:VEVENT")}lines.push("END:VCALENDAR");const blob=new Blob([lines.join("\\r\\n")],{type:"text/calendar"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="isaac-agenda.ics";a.click();URL.revokeObjectURL(url)};});
+</script>
 <script type="module" src="./app.js"></script>
 </body>
 </html>
