@@ -7,63 +7,71 @@
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<main id="app">
-  <header class="topbar">
-    <div class="brand"><span class="pulse"></span><div><strong>ISAAC AUTONOMOUS</strong><small>núcleo multiagente</small></div></div>
-    <div class="status"><span id="statusDot"></span><span id="statusText">INICIANDO</span><span class="sovereign">OPENROUTER SOBERANO · MAX</span><span id="cycle">CICLO 0</span></div>
-  </header>
+<main id="observerApp">
+<header class="observerTop">
+  <div><span class="pulse"></span><strong>ISAAC AUTONOMOUS CORE</strong><small>deliberação multiagente contínua</small></div>
+  <div class="live"><i></i> AO VIVO <span id="cycle">CICLO 0</span></div>
+</header>
 
-  <section class="mission">
-    <div class="commandbar"><input id="commandInput" placeholder="Comando: /status, /auditar, /max-horas 6, /resumo..."><button id="commandBtn">EXECUTAR</button><span id="commandResult"></span></div>
-    <div class="intervention"><input id="interventionInput" placeholder="Intervenção imediata, ex.: Quero a manhã livre"><button id="interventionBtn">RECALCULAR</button></div>
-    <div class="eyebrow">MISSÃO ATUAL</div>
-    <h1 id="missionTitle">Observando o ambiente...</h1>
-    <p id="missionSub">O núcleo está formando contexto antes de decidir qualquer ação.</p>
-    <div class="metrics">
-      <div><b id="metricIdeas">0</b><span>ideias</span></div>
-      <div><b id="metricDebates">0</b><span>debates</span></div>
-      <div><b id="metricActions">0</b><span>ações</span></div>
-      <div><b id="metricVerified">0</b><span>verificadas</span></div>
-      <div><b id="metricMemory">0</b><span>memórias</span></div>
-    </div>
-  </section>
-
-  <section class="agents" id="agents"></section>
-
-  <section class="panel connections">
-  <div class="panelHead"><span>CONEXÕES SOBERANAS</span><span>fontes externas são insumos</span></div>
-  <div class="connectionGrid">
-    <div class="connectionCard"><b>PESQUISA AUDITADA</b><input id="researchInput" placeholder="Tema para pesquisar"><button id="researchBtn">PESQUISAR</button></div>
-    <div class="connectionCard"><b>ARQUIVOS LOCAIS</b><input id="localFile" type="file" accept=".json,.txt,.csv,.md,.ics"><small>JSON · TXT · CSV · ICS · leitura local</small></div>
-    <div class="connectionCard"><b>CALENDÁRIO / FERIADOS</b><button id="holidaysBtn">CARREGAR FERIADOS BR</button><small>America/Sao_Paulo · leitura antes de planejar</small></div>
+<section class="conversation panel">
+  <div class="panelHead">
+    <b>CONVERSA DOS AGENTES</b>
+    <span>OPENROUTER · SOBERANO · AUTÔNOMO</span>
   </div>
-  <div id="connectionState" class="connectionState"></div>
-  <div id="connectionResult" class="connectionResult">Pronto para conectar uma fonte.</div>
+  <div id="conversation" class="conversationLog"></div>
 </section>
 
-<section class="panel controls"><div class="panelHead"><span>CONTROLES SOBERANOS</span><span>RIGOR E AUDITORIA</span></div><button data-rigor="moderado">MODERADO</button><button data-rigor="estrito">ESTRITO</button><button data-rigor="executivo">EXECUTIVO</button><button id="thinkingToggle">PENSAMENTO OPERACIONAL</button><button id="auditBtn">AUDITAR</button></section>
+<section class="operational panel">
+  <div class="panelHead">
+    <b>DELIBERAÇÃO OPERACIONAL</b>
+    <span>evidências · hipóteses · críticas · riscos · decisão</span>
+  </div>
+  <div id="operationalThinking" class="operationalLog"></div>
+</section>
 
-  <section class="panel executive"><div class="panelHead"><span>RESUMO EXECUTIVO</span><span>resultado soberano</span></div><div id="executiveSummary">0 compromissos · 0h ocupadas · 16h livres</div><button id="exportIcs">EXPORTAR .ICS</button></section>
-
-  <section class="debate panel"><div class="panelHead"><span>CONSELHO MULTIAGENTE</span><span id="debateStatus">aguardando</span></div><div id="debate" class="debateGrid"></div></section>
-
-  <section class="conversation panel"><div class="panelHead"><span>CONVERSA REAL DOS AGENTES</span><span>OPENROUTER · DELIBERAÇÃO OPERACIONAL · últimas 100 mensagens</span></div><div id="conversation" class="conversationLog"></div></section>\n\n  <section class="panel operational"><div class="panelHead"><span>PENSAMENTO OPERACIONAL DOS AGENTES</span><span>premissas · fatos · hipóteses · crítica · riscos · decisão</span></div><div id="operationalThinking" class="operationalLog"></div></section>
-
-  <section class="workspace">
-    <div class="panel">
-      <div class="panelHead"><span>ATIVIDADE DO NÚCLEO</span><span id="activityCount">0 eventos</span></div>
-      <div id="activity" class="activity"></div>
-    </div>
-    <aside class="panel side">
-      <div class="panelHead">ESTADO COMPARTILHADO</div>
-      <div id="state" class="state"></div>
-    </aside>
-  </section>
+<section class="current panel">
+  <div class="panelHead"><b>AGENTE ATIVO</b><span id="statusText">INICIANDO</span></div>
+  <div id="activeAgent">O núcleo está iniciando...</div>
+</section>
 </main>
+
 <script>
-document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("interventionBtn"),i=document.getElementById("interventionInput"),e=document.getElementById("exportIcs"),cmd=document.getElementById("commandInput"),cmdBtn=document.getElementById("commandBtn"),result=document.getElementById("commandResult");b.onclick=()=>{if(i.value.trim()&&window.sovereignControl){window.sovereignControl.intervene(i.value.trim());i.value=""}};cmdBtn.onclick=()=>{const r=window.sovereignControl?.command(cmd.value);result.textContent=typeof r==="string"?r:JSON.stringify(r);cmd.value=""};cmd.addEventListener("keydown",x=>{if(x.key==="Enter")cmdBtn.click()});document.querySelectorAll("[data-rigor]").forEach(x=>x.onclick=()=>window.sovereignControl?.setRigor(x.dataset.rigor));document.getElementById("thinkingToggle").onclick=()=>{const r=window.sovereignControl?.command("/pensamento on");result.textContent=r};document.getElementById("auditBtn").onclick=()=>{const r=window.sovereignControl?.command("/auditar");result.textContent=r};e.onclick=()=>{const events=window.sovereignControl?.agenda?.()||[];const lines=["BEGIN:VCALENDAR","VERSION:2.0"];for(const x of events){const f=d=>new Date(d).toISOString().replace(/[-:]/g,"").replace(/\\.\\d{3}Z$/,"Z");lines.push("BEGIN:VEVENT","UID:"+(x.id||x.title)+"@isaac","DTSTART:"+f(x.start),"DTEND:"+f(x.end),"SUMMARY:"+String(x.title||"").replace(/[\\r\\n]/g," "),"END:VEVENT")}lines.push("END:VCALENDAR");const blob=new Blob([lines.join("\\r\\n")],{type:"text/calendar"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="isaac-agenda.ics";a.click();URL.revokeObjectURL(url)};});
+const box=document.getElementById("conversation");
+const thought=document.getElementById("operationalThinking");
+const active=document.getElementById("activeAgent");
+const cycle=document.getElementById("cycle");
+const status=document.getElementById("statusText");
+
+function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function agentName(id){
+ const n={orchestrator:"ORQUESTRADOR IA",observer:"OBSERVADOR",explorer:"EXPLORADOR",researcher:"PESQUISADOR",builder:"CONSTRUTOR",critic:"CRÍTICO",redteam:"RED TEAM",guardian:"GUARDIÃO",strategist:"ESTRATEGISTA",executor:"EXECUTOR",verifier:"VERIFICADOR",memory:"MEMÓRIA"};
+ return n[id]||id||"NÚCLEO";
+}
+function renderConversation(list){
+ box.innerHTML=(list||[]).slice(-120).map(x=>'<article class="message"><div class="messageHead"><b>'+escapeHtml(agentName(x.from))+'</b><span>→</span><b>'+escapeHtml(agentName(x.to||"NÚCLEO"))+'</b><time>'+new Date(x.time||Date.now()).toLocaleTimeString("pt-BR")+'</time></div><div class="messageText">'+escapeHtml(x.message)+'</div></article>').join("");
+ box.scrollTop=box.scrollHeight;
+}
+function renderThoughts(list){
+ thought.innerHTML=(list||[]).slice(-30).reverse().map(x=>{
+  const fields=[["PREMISSAS",x.premissas],["FATOS",x.fatos],["HIPÓTESES",x.hipoteses],["INFERÊNCIA",x.inferencia],["AUTOCRÍTICA",x.autocritica],["CONTRAEXEMPLO",x.contraexemplo],["RISCOS",x.riscos],["PLANO B",x.planoB],["2ª ORDEM",x.impactoSegundaOrdem],["DESCARTADO",x.oQueFoiDescartado],["NÃO SABE",x.oQueNaoSabe],["SÍNTESE",x.sintese]].filter(a=>Array.isArray(a[1])?a[1].length:a[1]);
+  return '<article class="thought"><header><b>'+escapeHtml(x.agent)+'</b><span>'+escapeHtml(x.phase)+'</span><strong>'+escapeHtml(String(x.confianca||0))+'%</strong></header><div class="thoughtGrid">'+fields.map(a=>'<div><label>'+a[0]+'</label><p>'+escapeHtml(Array.isArray(a[1])?a[1].join(" · "):a[1])+'</p></div>').join("")+'</div></article>';
+ }).join("")||'<div class="waiting">Aguardando a primeira deliberação...</div>';
+}
+function poll(){
+ const raw=localStorage.getItem("isaac-autonomous-state");
+ if(!raw)return;
+ try{
+  const s=JSON.parse(raw);
+  cycle.textContent="CICLO "+(s.cycle||0);
+  renderConversation(s.conversation||[]);
+  renderThoughts(s.internal||[]);
+  status.textContent=s.ai?.phase||"DELIBERANDO";
+  const last=(s.conversation||[]).slice(-1)[0];
+  active.textContent=last?agentName(last.from)+" está deliberando com o núcleo.":"Aguardando agentes...";
+ }catch{}
+}
+poll();
+setInterval(poll,700);
 </script>
-<script type="module" src="./app.js"></script>
-<script type="module" src="./connections.js"></script>
 </body>
 </html>
