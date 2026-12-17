@@ -783,11 +783,33 @@ async function continuousAgentDialogue(){
           conversation:state.conversation,
           role:name(fromId),
           phase,
-          timeoutMs:12000,
+          timeoutMs:25000,
           sessionId:"isaac-continuous-"+state.cycle+"-"+continuousTurn
         });
         state.ai.calls++;
-        if(r.ok){
+        let externalResult=r;
+        if(!externalResult.ok){
+          await sleep(900);
+          externalResult=await askAI({
+            mission:state.mission,
+            state:{
+              environment:state.environment,
+              isaacObservation:state.isaacObservation,
+              ideas:state.ideas.slice(-12),
+              decision:state.decision,
+              lastAction:state.lastAction,
+              conversation:state.conversation.slice(-18)
+            },
+            conversation:state.conversation,
+            role:name(fromId),
+            phase,
+            timeoutMs:25000,
+            sessionId:"isaac-continuous-retry-"+state.cycle+"-"+continuousTurn
+          });
+          state.ai.calls++;
+        }
+        if(externalResult.ok){
+          r=externalResult;
           d=r.data;
           state.ai.enabled=true;
           state.ai.model=r.model||"OpenRouter";
@@ -805,9 +827,19 @@ async function continuousAgentDialogue(){
           renderOperationalThinking();
         }
       }
-      if(!d)d=localContinuousTurn(fromId,toId,phase,instruction);
+      if(!d){
+        state.ai.enabled=false;
+        state.ai.model="OpenRouter indisponível";
+        state.ai.phase="AGUARDANDO IA EXTERNA · "+phase;
+        state.ai.last="A IA externa não respondeu. Nenhuma conclusão genérica será inventada.";
+        log(name(fromId),"OpenRouter não respondeu após duas tentativas. O agente não vai inventar uma fala para preencher o ciclo.","IA EXTERNA · RETENTATIVA");
+        update();
+        idle();
+        await sleep(2500);
+        continue;
+      }
 
-      const speech=String(d.fala||d.decisao||"Deliberação concluída.");
+      const speech=String(d.fala||d.decisao||"Sem conclusão retornada pela IA.");
       talk(fromId,toId,speech,useOpenRouter&&state.ai.model!=="local-fallback"
         ?"OPENROUTER · IA EXTERNA · conversa contínua"
         :"LOCAL · fallback · conversa contínua");
@@ -815,6 +847,77 @@ async function continuousAgentDialogue(){
       persist();
       update();
       idle();
+
+      // Fechamento real do ciclo: a mesma IA consolida o que os agentes descobriram.
+      if(continuousTurn % CONTINUOUS_AGENTS.length === 0){
+        const summaryResult=await askAI({
+          mission:state.mission,
+          state:{
+            environment:state.environment,
+            isaacObservation:state.isaacObservation,
+            ideas:state.ideas.slice(-20),
+            decision:state.decision,
+            lastAction:state.lastAction,
+            conversation:state.conversation.slice(-60),
+            internal:state.internal.slice(-20)
+          },
+          conversation:state.conversation,
+          role:"ORQUESTRADOR IA",
+          phase:"RESUMO FINAL",
+          timeoutMs:25000,
+          sessionId:"isaac-cycle-summary-"+state.cycle+"-"+continuousTurn
+        });
+        state.ai.calls++;
+        if(summaryResult.ok){
+          const sd=summaryResult.data;
+          state.ai.enabled=true;
+          state.ai.model=summaryResult.model||"OpenRouter";
+          state.ai.confidence=Number(sd.confianca)||0;
+          state.ai.phase="RESUMO FINAL DO CICLO";
+          state.lastSummary={
+            time:Date.now(),
+            ciclo:state.cycle,
+            melhoria:sd.sintese||sd.decisao||"",
+            evidencias:normalizeArray(sd.evidencias),
+            hipoteses:normalizeArray(sd.hipoteses),
+            criticas:normalizeArray(sd.contradicoes),
+            riscos:normalizeArray(sd.riscos),
+            teste:sd.criterio_verificacao||"",
+            descartado:normalizeArray(sd.oQueFoiDescartado),
+            proximo:sd.acao||sd.plano?.[0]||"",
+            confianca:Number(sd.confianca)||0
+          };
+          state.internal.push({
+            agent:"ORQUESTRADOR IA",
+            phase:"RESUMO FINAL",
+            confianca:sd.confianca,
+            premissas:sd.premissas,
+            fatos:sd.fatos,
+            hipoteses:sd.hipoteses,
+            inferencia:sd.inferencia,
+            autocritica:sd.autocritica,
+            contraexemplo:sd.contraexemplo,
+            riscos:sd.riscos,
+            planoB:sd.planoB,
+            impactoSegundaOrdem:sd.impactoSegundaOrdem,
+            oQueFoiDescartado:sd.oQueFoiDescartado,
+            oQueNaoSabe:sd.oQueNaoSabe,
+            sintese:sd.sintese,
+            criterio_verificacao:sd.criterio_verificacao,
+            time:Date.now()
+          });
+          state.internal=state.internal.slice(-80);
+          talk("orchestrator","observer",
+            "RESUMO DO CICLO: "+String(sd.sintese||sd.decisao||"sem síntese")+
+            " | TESTE: "+String(sd.criterio_verificacao||"não definido"),
+            "OPENROUTER · RESUMO FINAL");
+          renderOperationalThinking();
+          persist();
+          update();
+        }else{
+          log("ORQUESTRADOR IA","Não foi possível gerar o resumo final deste ciclo. Nenhum resumo genérico foi inventado.","OPENROUTER · RESUMO");
+        }
+      }
     }catch(e){
       log("NÚCLEO","A conversa contínua encontrou uma falha recuperável: "+e.message,"continuidade");
     }
