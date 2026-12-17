@@ -661,6 +661,7 @@ renderConversation();
 renderOperationalThinking();
 update();
 boot();
+continuousAgentDialogue();
 
 function handleCommand(command){
  const raw=String(command||"").trim(), low=raw.toLowerCase();
