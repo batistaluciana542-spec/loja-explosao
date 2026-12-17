@@ -7,6 +7,47 @@ const SITE_URL = process.env.SITE_URL || "https://batistaluciana542-spec.github.
 const MAX_INPUT = 2_000_000;
 const MAX_CONTEXT_MESSAGES = 80;
 
+const fs = require("fs");
+const path = require("path");
+const STATIC_ROOT = path.join(__dirname, "autonomous");
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon"
+};
+
+function serveStatic(req, res) {
+  if (req.method !== "GET" && req.method !== "HEAD") return false;
+  let pathname;
+  try { pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname); }
+  catch { return false; }
+  if (pathname === "/" || pathname === "/autonomous" || pathname === "/autonomous/") pathname = "/index.html";
+  else if (pathname.startsWith("/autonomous/")) pathname = pathname.slice("/autonomous".length);
+  else return false;
+  const safe = path.normalize(pathname);
+  if (safe.includes("..")) return false;
+  const file = path.join(STATIC_ROOT, safe);
+  if (!file.startsWith(STATIC_ROOT + path.sep)) return false;
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile()) return false;
+    res.writeHead(200, {
+      "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
+      "Cache-Control": "no-cache, no-store, must-revalidate"
+    });
+    if (req.method === "HEAD") return res.end();
+    res.end(fs.readFileSync(file));
+    return true;
+  } catch { return false; }
+}
+
 const SOVEREIGN_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -195,7 +236,7 @@ async function callOpenRouter(body) {
 const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") return send(res, 204, {});
 
-  if (req.method === "GET" && (req.url === "/" || req.url === "/health")) {
+  if (req.method === "GET" && req.url === "/health") {
     return send(res, 200, {
       ok: true,
       service: "Isaac Autonomous Core",
@@ -207,9 +248,12 @@ const server = http.createServer(async (req, res) => {
       autoRouterCostTier: "max",
       structuredOutputs: true,
       keyConfigured: Boolean(OPENROUTER_API_KEY),
+      observerUrl: "/autonomous/",
       time: new Date().toISOString()
     });
   }
+
+  if (serveStatic(req, res)) return;
 
   if (req.method === "POST" && req.url === "/api/ai") {
     try {
