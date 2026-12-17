@@ -1,0 +1,2 @@
+import {inspectExternalText,redact,PROHIBITED_ACTIONS} from "./security-governance.js";
+export function auditAgent({name,output,actions=[]}={}){const text=String(output||"");const external=inspectExternalText(text);const forbidden=actions.filter(a=>PROHIBITED_ACTIONS.includes(a));return {agent:name,securityOk:external.safe&&forbidden.length===0,injection:external.quarantine,forbidden,issues:[...(external.quarantine?[external.reason]:[]),...forbidden.map(x=>"ação proibida: "+x)],redactedPreview:redact(text).slice(0,1000),time:new Date().toISOString()}}
