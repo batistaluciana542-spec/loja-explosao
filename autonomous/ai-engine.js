@@ -5,41 +5,49 @@ function getModel(){
   try{return localStorage.getItem(KEY)||window.AUTONOMOUS_OPENROUTER_MODEL||DEFAULT_MODEL}catch(_){return DEFAULT_MODEL}
 }
 
-function cleanJson(text){
-  const s=String(text||"").trim().replace(/^\`\`\`json\s*/i,"").replace(/^\`\`\`\s*/,"").replace(/\s*\`\`\`$/,"");
-  try{return JSON.parse(s)}catch(_){
-    const a=s.indexOf("{"),b=s.lastIndexOf("}");
-    if(a>=0&&b>a){try{return JSON.parse(s.slice(a,b+1))}catch(__){}}
-  }
-  return null;
-}
-
-export async function askAI({mission,state,conversation,role="ORQUESTRADOR IA",timeoutMs=16000}){
+export async function askAI({
+  mission,
+  state,
+  conversation,
+  role="ORQUESTRADOR IA",
+  phase="deliberacao",
+  timeoutMs=23000,
+  sessionId=""
+}){
   const endpoint=window.AUTONOMOUS_OPENROUTER_ENDPOINT||"/api/ai";
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeoutMs);
-  const system=[
-    "Você é o ORQUESTRADOR IA de um núcleo autônomo multiagente.",
-    "Trabalhe em português do Brasil.",
-    "Analise o estado, gere ideias novas, compare alternativas, critique riscos e proponha uma ação segura.",
-    "Não invente fatos, ferramentas, resultados ou ações executadas.",
-    "Não revele raciocínio privado passo a passo. Retorne somente conclusões, evidências resumidas, riscos, plano e decisão.",
-    "A ação deve ser pequena, reversível e verificável. Se não houver ganho claro, recomende observar.",
-    "Responda SOMENTE com JSON válido no formato: {"ideias":[],"evidencias":[],"riscos":[],"plano":[],"decisao":"","criterio_verificacao":"","confianca":0}"
-  ].join("\n");
   try{
-    const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-      model:getModel(),role,system,mission,state,conversation:conversation.slice(-12)
-    }),signal:controller.signal});
-    if(!r.ok) throw new Error("HTTP "+r.status);
+    const r=await fetch(endpoint,{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        model:getModel(),
+        role,
+        phase,
+        mission,
+        state,
+        sessionId:sessionId||"isaac-autonomous-"+Date.now(),
+        conversation:Array.isArray(conversation)?conversation.slice(-80):[]
+      }),
+      signal:controller.signal
+    });
     const raw=await r.text();
-    const parsed=JSON.parse(raw||"{}");
-    const candidate=parsed.result||parsed.response||parsed;
-    const data=cleanJson(typeof candidate==="string"?candidate:JSON.stringify(candidate));
-    if(!data) throw new Error("resposta_ia_invalida");
-    return {ok:true,data,model:parsed.model||getModel(),usage:parsed.usage||null};
+    let parsed={};
+    try{parsed=JSON.parse(raw||"{}")}catch(_){throw new Error("gateway_json_invalido")}
+    if(!r.ok)throw new Error(parsed.error||("HTTP "+r.status));
+    if(!parsed.result||typeof parsed.result!=="object")throw new Error("resposta_ia_invalida");
+    return {
+      ok:true,
+      data:parsed.result,
+      model:parsed.model||getModel(),
+      usage:parsed.usage||null,
+      phase:parsed.phase||phase,
+      role:parsed.role||role,
+      sessionId:parsed.sessionId||sessionId
+    };
   }catch(e){
-    return {ok:false,reason:e.name==="AbortError"?"timeout":e.message};
+    return {ok:false,reason:e.name==="AbortError"?"timeout":e.message,phase,role};
   }finally{clearTimeout(timer)}
 }
 
