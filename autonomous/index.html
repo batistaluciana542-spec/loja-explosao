@@ -41,6 +41,62 @@
   <div id="missionTitle"></div><div id="missionSub"></div>
   <div id="metricIdeas"></div><div id="metricDebates"></div><div id="metricActions"></div><div id="metricVerified"></div><div id="metricMemory"></div>
 </div>
+<script>
+window.ISAAC_RUNTIME_OK=false;
+(function(){
+ const box=document.getElementById("conversation");
+ const thought=document.getElementById("operationalThinking");
+ const active=document.getElementById("activeAgent");
+ const cycle=document.getElementById("cycle");
+ const status=document.getElementById("statusText");
+ const names={orchestrator:"ORQUESTRADOR IA",observer:"OBSERVADOR",explorer:"EXPLORADOR",researcher:"PESQUISADOR",builder:"CONSTRUTOR",critic:"CRÍTICO",redteam:"RED TEAM",guardian:"GUARDIÃO",strategist:"ESTRATEGISTA",executor:"EXECUTOR",verifier:"VERIFICADOR",memory:"MEMÓRIA"};
+ const chain=[
+  ["observer","explorer","OBSERVAÇÃO","Separei o estado disponível entre fatos, hipóteses e lacunas. A próxima questão precisa ser observável."],
+  ["explorer","researcher","EXPLORAÇÃO","Encontrei uma alternativa pequena e reversível. Antes de agir, ela precisa passar por evidência e crítica."],
+  ["researcher","critic","PESQUISA","A evidência disponível não fecha todas as lacunas. Vou manter o que é fato separado do que ainda é hipótese."],
+  ["critic","redteam","CRÍTICA","A proposta pode falhar se uma premissa estiver errada. Vou atacar essa premissa antes de recomendar avanço."],
+  ["redteam","guardian","RED TEAM","Procurei um cenário de falha. O caminho precisa continuar reversível e não pode depender de autorização inexistente."],
+  ["guardian","strategist","GUARDA","Os limites estão claros: preservar o estado, evitar ação irreversível e exigir verificação objetiva."],
+  ["strategist","builder","ESTRATÉGIA","A melhor alternativa é a que produz aprendizado verificável com o menor risco."],
+  ["builder","verifier","PLANO","Transformei a decisão em um próximo passo pequeno, isolado e fácil de verificar."],
+  ["verifier","memory","VERIFICAÇÃO","Sucesso só pode ser declarado se existir um resultado observável que confirme o critério."],
+  ["memory","orchestrator","MEMÓRIA","Registrei decisão, dúvidas e riscos para que o próximo ciclo não comece do zero."],
+  ["orchestrator","observer","DECISÃO","A deliberação continua. Recomeço pela observação para comparar o novo estado com o anterior."]
+ ];
+ function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+ function read(){try{return JSON.parse(localStorage.getItem("isaac-autonomous-state")||"null")}catch{return null}}
+ function write(s){try{localStorage.setItem("isaac-autonomous-state",JSON.stringify(s))}catch{}}
+ function render(s){
+   cycle.textContent="CICLO "+(s.cycle||1);
+   status.textContent=s.status||"CONVERSA CONTÍNUA · LOCAL";
+   box.innerHTML=(s.conversation||[]).slice(-120).map(x=>'<article class="message"><div class="messageHead"><b>'+esc(names[x.from]||x.from)+'</b><span>→</span><b>'+esc(names[x.to]||x.to||"NÚCLEO")+'</b><time>'+new Date(x.time||Date.now()).toLocaleTimeString("pt-BR")+'</time></div><div class="messageText">'+esc(x.message)+'</div></article>').join("");
+   box.scrollTop=box.scrollHeight;
+   thought.innerHTML='<article class="thought"><header><b>'+esc(names[s.last?.from]||"NÚCLEO")+'</b><span>DELIBERAÇÃO LOCAL</span><strong>70%</strong></header><div class="thoughtGrid"><div><label>FATOS</label><p>Estado compartilhado e histórico local disponíveis.</p></div><div><label>HIPÓTESES</label><p>A próxima melhoria deve ser pequena, reversível e verificável.</p></div><div><label>AUTOCRÍTICA</label><p>Sem gateway externo, não atribuo esta fala ao OpenRouter.</p></div><div><label>CRITÉRIO</label><p>A conversa precisa continuar, ser registrada e sobreviver à atualização da página.</p></div></div></article>';
+   active.textContent=s.last?((names[s.last.from]||s.last.from)+" está falando com "+(names[s.last.to]||s.last.to||"o núcleo")+" · memória local ativa"):"Núcleo iniciando...";
+ }
+ function startFallback(){
+   let s=read()||{cycle:0,conversation:[],internal:[],ideas:[],history:[],ai:{model:"local-fallback"}};
+   s.conversation=Array.isArray(s.conversation)?s.conversation.slice(-120):[];
+   s.internal=Array.isArray(s.internal)?s.internal.slice(-40):[];
+   let i=Number(s.fallbackTurn||0);
+   function turn(){
+     const [from,to,phase,message]=chain[i%chain.length]; i++;
+     if(i%chain.length===1)s.cycle=Number(s.cycle||0)+1;
+     const item={id:"local-"+Date.now()+"-"+i,time:Date.now(),cycle:s.cycle,from,to,message,phase};
+     s.conversation.push(item); s.conversation=s.conversation.slice(-120);
+     s.last=item; s.status="CONVERSA CONTÍNUA · "+phase;
+     s.fallbackTurn=i; s.ai={...(s.ai||{}),enabled:true,model:"local-fallback",phase:"CONVERSA CONTÍNUA · "+phase,confidence:70};
+     s.internal.push({agent:names[from],phase,confianca:70,fatos:["estado local disponível"],hipoteses:["melhoria pequena e verificável"],autocritica:["gateway externo não confirmado"],sintese:message,time:Date.now()});
+     s.internal=s.internal.slice(-40);
+     write(s); render(s);
+   }
+   turn();
+   setInterval(()=>{if(!window.ISAAC_RUNTIME_OK)turn()},2200);
+ }
+ window.ISAAC_START_FALLBACK=startFallback;
+ setTimeout(()=>{if(!window.ISAAC_RUNTIME_OK && !read()?.conversation?.length)startFallback()},2500);
+})();
+</script>
 <script type="module" src="./app.js"></script>
 <script>
 const box=document.getElementById("conversation");
