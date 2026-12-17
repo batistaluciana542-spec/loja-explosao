@@ -6,6 +6,9 @@ import { classifyPriority, containsSensitiveData, requiresHumanApproval } from "
 import { chooseMode } from "./decision-router.js";
 import { localDeliberation } from "./local-fallback.js";
 import { askAI } from "./ai-engine.js";
+import { SovereignOrchestrator } from "./sovereign-orchestrator.js";
+import { validateEvent, conflicts, toICS } from "./agenda-engine.js";
+import { saveMemory, searchMemory, memoryHealth } from "./memory-system.js";
 
 const AGENTS=[
  {id:"orchestrator",name:"ORQUESTRADOR IA",role:"autoridade deliberativa central",color:"IA"},
@@ -22,6 +25,8 @@ const AGENTS=[
  {id:"memory",name:"MEMÓRIA",role:"consolida aprendizados e erros",color:"MEMÓRIA"}
 ];
 
+const orchestrator=new SovereignOrchestrator();
+AGENTS.forEach(a=>orchestrator.register(a));
 const state={
  paused:false,
  strictLocal:false,
@@ -112,6 +117,7 @@ function log(agent,message,meta=""){
 
 function talk(from,to,message,meta=""){
  const busMessage=makeMessage({from,to,type:"PEDIDO",objective:state.mission,content:message,priority:classifyPriority(message),cycle:state.cycle});
+ if(!orchestrator.active.has(from)){orchestrator.register({id:from,name:name(from),role:"agente dinamicamente registrado"});}
  state.conversation.push({...busMessage,time:Date.now(),from,to,message});
  audit({kind:"message",cycle:state.cycle,from,to,type:busMessage.type,priority:busMessage.priority,message});
  agentTemporaryMemory.add({cycle:state.cycle,from,to,message});
@@ -146,6 +152,7 @@ function update(){
   ["Última ação",state.lastAction],
   ["Decisão",state.decision||"ainda não decidida"],
   ["Memórias",String(state.memories)],
+  ["Saúde da memória",JSON.stringify(memoryHealth())],
   ["Regra","OpenRouter decide → especialistas contestam → ação permitida → verificação → memória"]
  ].map(x=>'<div class="stateRow"><label>'+esc(x[0])+'</label><div>'+esc(x[1])+'</div></div>').join("");
 }
@@ -289,6 +296,8 @@ async function cycle(){
 
  log("NÚCLEO","Ciclo "+state.cycle+" iniciado. OpenRouter assume a deliberação central.","soberania ativada");
 
+ const prior=searchMemory(state.mission,{project:"autonomous",limit:8});
+ if(prior.length)log("MEMÓRIA","Contexto relevante recuperado: "+prior.map(x=>x.content).join(" | "),"memória ativa");
  const observation=await realAgentCall({
   role:"OBSERVADOR + PESQUISADOR",
   phase:"OBSERVAÇÃO",
@@ -334,7 +343,9 @@ async function cycle(){
  });
 
  const chosenAction=String(decision?.acao||"observar e aguardar evidência melhor");
- const approvalRequired=requiresHumanApproval(chosenAction);
+ const gate=orchestrator.approveAction({action:chosenAction,data:{mission:state.mission}});
+ audit({kind:"sovereign_gate",cycle:state.cycle,action:chosenAction,verdict:gate.verdict});
+ const approvalRequired=requiresHumanApproval(chosenAction)||!gate.allowed;
  if(approvalRequired){
   talk("orchestrator","guardian","A ação exige aprovação humana. Execução bloqueada até autorização.","BLOQUEIO SOBERANO");
   audit({kind:"blocked_action",cycle:state.cycle,action:chosenAction,reason:"aprovação humana necessária"});
@@ -358,6 +369,7 @@ async function cycle(){
   talk("verifier","memory","Sem execução, não há sucesso a declarar. Registrei a decisão como aprendizado.","verificação");
   state.memories++;
   sovereignMemory.add({cycle:state.cycle,decision:state.decision,lastAction:state.lastAction});
+  saveMemory({type:"episodic",project:"autonomous",content:"Ciclo "+state.cycle+": "+state.decision,tags:["cycle",state.ai.phase],confidence:state.ai.confidence/100});
   state.lastAction="observação contínua: "+chosenAction;
  }else{
   talk("executor","verifier",state.dryRun?"DRY-RUN: plano registrado, nenhuma ação real executada.":"Executando somente o passo seguro autorizado pelo cérebro.","execução");
@@ -373,11 +385,13 @@ async function cycle(){
    state.verified++;
    talk("verifier","memory","Resultado confirmado segundo o critério: "+criterion,"VERIFICAÇÃO APROVADA");
    state.memories++;
+   saveMemory({type:"episodic",project:"autonomous",content:"Resultado verificado: "+criterion,tags:["verified"],confidence:1});
   }else{
    talk("verifier","critic","Resultado não confirmou o critério. Sucesso NÃO declarado.","VERIFICAÇÃO REPROVADA");
    talk("memory","orchestrator","Falha preservada como aprendizado. O próximo ciclo deve reconsiderar a estratégia.","memória de erro");
    state.memories++;
    state.lastAction="falha detectada: "+chosenAction;
+   saveMemory({type:"error",project:"autonomous",content:"Falha de verificação: "+chosenAction,tags:["error"],confidence:1});
    state.decision="replanejar após verificação reprovada";
   }
  }
