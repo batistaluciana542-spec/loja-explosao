@@ -21,6 +21,14 @@
   <div id="conversation" class="conversationLog"></div>
 </section>
 
+<section class="observation panel">
+  <div class="panelHead">
+    <b>OBSERVAÇÃO REAL DO ISAAC</b>
+    <span>conversas · voz · memória · logs · telemetria</span>
+  </div>
+  <div id="isaacObservation" class="isaacObservation"></div>
+</section>
+
 <section class="operational panel">
   <div class="panelHead">
     <b>DELIBERAÇÃO OPERACIONAL</b>
@@ -49,6 +57,7 @@ window.ISAAC_RUNTIME_OK=false;
  const active=document.getElementById("activeAgent");
  const cycle=document.getElementById("cycle");
  const status=document.getElementById("statusText");
+const isaacObservationBox=document.getElementById("isaacObservation");
  const names={orchestrator:"ORQUESTRADOR IA",observer:"OBSERVADOR",explorer:"EXPLORADOR",researcher:"PESQUISADOR",builder:"CONSTRUTOR",critic:"CRÍTICO",redteam:"RED TEAM",guardian:"GUARDIÃO",strategist:"ESTRATEGISTA",executor:"EXECUTOR",verifier:"VERIFICADOR",memory:"MEMÓRIA"};
  const chain=[
   ["observer","explorer","OBSERVAÇÃO","Estou observando o Isaac para encontrar uma melhoria concreta, separando fatos de hipóteses."],
@@ -125,6 +134,12 @@ function renderConversation(list){
  box.innerHTML=(list||[]).slice(-120).map(x=>'<article class="message"><div class="messageHead"><b>'+escapeHtml(agentName(x.from))+'</b><span>→</span><b>'+escapeHtml(agentName(x.to||"NÚCLEO"))+'</b><time>'+new Date(x.time||Date.now()).toLocaleTimeString("pt-BR")+'</time></div><div class="messageText">'+escapeHtml(x.message)+'</div></article>').join("");
  box.scrollTop=box.scrollHeight;
 }
+function renderIsaacObservationFallback(s){
+ if(!isaacObservationBox)return;
+ const o=s?.isaacObservation||{};
+ const summary=Array.isArray(o.summary)?o.summary:[];
+ isaacObservationBox.innerHTML='<div class="observationGrid"><div class="obsCard"><label>CONEXÃO</label><strong>'+escapeHtml(o.available?'ONLINE':'AGUARDANDO')+'</strong><small>'+escapeHtml(o.source||'coleta real')+'</small></div><div class="obsCard"><label>VOZ</label><strong>'+escapeHtml(o.system?.voice?'CONFIGURADA':'NÃO CONFIRMADA')+'</strong><small>status do TTS</small></div><div class="obsCard"><label>EVENTOS</label><strong>'+summary.length+'</strong><small>observações</small></div></div><div class="obsSummary">'+summary.slice(-12).reverse().map(x=>'<div class="obsItem"><time>'+escapeHtml(x.time||'')+'</time><b>'+escapeHtml(x.kind||'OBSERVAÇÃO')+'</b><span>'+escapeHtml(x.text||'')+'</span></div>').join('')+'</div>';
+}
 function renderThoughts(list){
  thought.innerHTML=(list||[]).slice(-30).reverse().map(x=>{
   const fields=[["PREMISSAS",x.premissas],["FATOS",x.fatos],["HIPÓTESES",x.hipoteses],["INFERÊNCIA",x.inferencia],["AUTOCRÍTICA",x.autocritica],["CONTRAEXEMPLO",x.contraexemplo],["RISCOS",x.riscos],["PLANO B",x.planoB],["2ª ORDEM",x.impactoSegundaOrdem],["DESCARTADO",x.oQueFoiDescartado],["NÃO SABE",x.oQueNaoSabe],["SÍNTESE",x.sintese]].filter(a=>Array.isArray(a[1])?a[1].length:a[1]);
@@ -200,6 +215,7 @@ function poll(){
   status.textContent=s.ai?.phase||"DELIBERANDO";
   const last=(s.conversation||[]).slice(-1)[0];
   active.textContent=last?agentName(last.from)+" → "+agentName(last.to||"NÚCLEO"):"Aguardando agentes...";
+  renderIsaacObservationFallback(s);
  }catch{}
 }
 poll();
