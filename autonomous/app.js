@@ -286,9 +286,35 @@ async function realAgentCall({
   audit({kind:"agent_failure",cycle:state.cycle,agent:fromId,phase,error:r.reason});
   state.ai.enabled=false;
   state.ai.last=phase+": "+r.reason;
-  log(name(fromId),"Falha controlada na consulta soberana: "+r.reason,"OpenRouter");
+  log(name(fromId),"OpenRouter indisponível nesta rodada: "+r.reason+". Ativando fallback local para não interromper a conversa.","FALLBACK LOCAL");
+  const local=localDeliberation({role,phase,mission:state.mission,instruction,state});
+  state.ai.model="local-fallback";
+  state.ai.enabled=true;
+  state.ai.confidence=Number(local?.confianca)||70;
+  state.ai.last=local?.decisao||local?.fala||"deliberação local";
+  const ld=local||{};
+  state.internal=state.internal||[];
+  state.internal.push({
+    agent:name(fromId),phase,confianca:state.ai.confidence,
+    premissas:ld.premissas||["Estado atual do laboratório e missão vigente."],
+    fatos:ld.fatos||state.environment.evidencias||[],
+    hipoteses:ld.hipoteses||[],
+    inferencia:ld.inferencia||ld.decisao||"",
+    autocritica:ld.autocritica||"Fallback local: a deliberação pode ser menos abrangente que o provedor externo.",
+    contraexemplo:ld.contraexemplo||[],
+    riscos:ld.riscos||[],
+    planoB:ld.planoB||[],
+    impactoSegundaOrdem:ld.impactoSegundaOrdem||[],
+    oQueFoiDescartado:ld.oQueFoiDescartado||[],
+    oQueNaoSabe:ld.oQueNaoSabe||["A disponibilidade do gateway externo nesta rodada."],
+    sintese:ld.sintese||ld.fala||ld.decisao||"",
+    time:Date.now()
+  });
+  state.internal=state.internal.slice(-40);
+  talk(fromId,toId,String(ld.fala||ld.decisao||"Deliberação local concluída."),"FALLBACK LOCAL · OpenRouter indisponível");
+  renderOperationalThinking();
   update();
-  return null;
+  return ld;
  }
 
  state.ai.enabled=true;
