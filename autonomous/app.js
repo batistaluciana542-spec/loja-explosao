@@ -551,6 +551,111 @@ async function boot(){
  }
 }
 
+
+let continuousDialogueRunning=false;
+let continuousTurn=0;
+
+const CONTINUOUS_AGENTS=[
+  ["observer","explorer","OBSERVAÇÃO","O que mudou no estado desde a última fala? Separe fato de suposição e passe a questão ao próximo agente."],
+  ["explorer","researcher","EXPLORAÇÃO","Pegue a última observação e proponha uma alternativa concreta, pequena e verificável. Não execute nada."],
+  ["researcher","critic","PESQUISA","Examine as evidências disponíveis, aponte lacunas e diga o que ainda não pode ser afirmado."],
+  ["critic","redteam","CRÍTICA","Tente encontrar uma falha na proposta mais recente. Procure premissas frágeis e um contraexemplo."],
+  ["redteam","guardian","RED TEAM","Tente quebrar a alternativa atual. Se encontrar risco, explique-o e proponha uma forma mais segura."],
+  ["guardian","strategist","GUARDA","Verifique limites, autorização, reversibilidade e risco. Diga qual caminho permanece permitido."],
+  ["strategist","builder","ESTRATÉGIA","Compare as alternativas e escolha a mais útil para a missão, sem declarar execução."],
+  ["builder","verifier","PLANO","Transforme a decisão em um passo pequeno e defina como ele poderia ser verificado."],
+  ["verifier","memory","VERIFICAÇÃO","Diga exatamente o que precisaria ser observado para considerar o plano confirmado ou rejeitado."],
+  ["memory","orchestrator","MEMÓRIA","Resuma o aprendizado acumulado e o ponto que o próximo ciclo deve reconsiderar."]
+];
+
+function localContinuousTurn(fromId,toId,phase,instruction){
+  const last=state.conversation.slice(-3).map(x=>x.message).filter(Boolean).join(" | ");
+  const d=localDeliberation({
+    role:name(fromId),
+    phase,
+    mission:state.mission,
+    instruction:instruction+" Contexto imediato: "+last,
+    state
+  });
+  const templates={
+    observer:"Estou separando o estado observado do que ainda é hipótese. O próximo ponto a investigar é: "+(state.environment.evidencias.slice(-1)[0]||"nenhuma evidência nova."),
+    explorer:"Tenho uma alternativa pequena para testar: dividir o problema em uma etapa observável antes de qualquer ação.",
+    researcher:"A evidência disponível ainda não fecha todas as lacunas. Vou manter fato, hipótese e desconhecido separados.",
+    critic:"A proposta ainda pode falhar se uma premissa estiver errada. Vou atacar justamente essa premissa antes de recomendar avanço.",
+    redteam:"Vou tentar encontrar o cenário em que a alternativa parece boa, mas produz um resultado ruim. Se existir, ela precisa ser reformulada.",
+    guardian:"O caminho seguro é manter tudo reversível e não executar nada que dependa de autorização ausente.",
+    strategist:"Entre as alternativas atuais, a prioridade deve ser a que produz aprendizado verificável com menor risco.",
+    builder:"O próximo passo deve ser pequeno, isolado e fácil de verificar. Nada de transformar uma ideia em quinze ações de uma vez.",
+    verifier:"Sem um critério observável, não existe sucesso. Primeiro definimos o que provaria que a decisão funcionou.",
+    memory:"Vou preservar a decisão, as dúvidas e as falhas como contexto para o próximo ciclo."
+  };
+  return {...d,fala:templates[fromId]||d.fala};
+}
+
+async function continuousAgentDialogue(){
+  if(continuousDialogueRunning)return;
+  continuousDialogueRunning=true;
+  while(true){
+    try{
+      const [fromId,toId,phase,instruction]=CONTINUOUS_AGENTS[continuousTurn%CONTINUOUS_AGENTS.length];
+      continuousTurn++;
+      setActive([fromId]);
+      state.ai.phase="CONVERSA CONTÍNUA · "+phase;
+      update();
+
+      let d=null;
+      const useOpenRouter=(continuousTurn%4===0);
+      if(useOpenRouter){
+        const r=await askAI({
+          mission:state.mission,
+          state:{
+            environment:state.environment,
+            ideas:state.ideas.slice(-12),
+            decision:state.decision,
+            lastAction:state.lastAction,
+            conversation:state.conversation.slice(-18)
+          },
+          conversation:state.conversation,
+          role:name(fromId),
+          phase,
+          timeoutMs:7000,
+          sessionId:"isaac-continuous-"+state.cycle+"-"+continuousTurn
+        });
+        state.ai.calls++;
+        if(r.ok){
+          d=r.data;
+          state.ai.enabled=true;
+          state.ai.model=r.model||"OpenRouter";
+          state.ai.confidence=Number(d.confianca)||0;
+          state.ai.last=d.decisao||d.fala||"deliberação recebida";
+          state.internal.push({
+            agent:name(fromId),phase,confianca:d.confianca,premissas:d.premissas,fatos:d.fatos,
+            hipoteses:d.hipoteses,inferencia:d.inferencia,autocritica:d.autocritica,
+            contraexemplo:d.contraexemplo,riscos:d.riscos,planoB:d.planoB,
+            impactoSegundaOrdem:d.impactoSegundaOrdem,oQueFoiDescartado:d.oQueFoiDescartado,
+            oQueNaoSabe:d.oQueNaoSabe,sintese:d.sintese,time:Date.now()
+          });
+          state.internal=state.internal.slice(-40);
+          renderOperationalThinking();
+        }
+      }
+      if(!d)d=localContinuousTurn(fromId,toId,phase,instruction);
+
+      const speech=String(d.fala||d.decisao||"Deliberação concluída.");
+      talk(fromId,toId,speech,useOpenRouter&&state.ai.model!=="local-fallback"
+        ?"OPENROUTER · conversa contínua"
+        :"LOCAL · conversa contínua");
+      state.lastAction="conversa contínua entre agentes";
+      persist();
+      update();
+      idle();
+    }catch(e){
+      log("NÚCLEO","A conversa contínua encontrou uma falha recuperável: "+e.message,"continuidade");
+    }
+    await sleep(2800);
+  }
+}
+
 restore();
 renderConversation();
 renderOperationalThinking();
