@@ -14,6 +14,7 @@ import { inspectExternalText, redact, securityGate } from "./security-governance
 import { BudgetGuard, qualityScore } from "./performance.js";
 import { auditAgent } from "./audit-agent.js";
 import { vetoProposal, judgeProposal, silentResearch, planB, preferences, rememberPreference, intervention, executiveSummary } from "./agenda-governance.js";
+window.ISAAC_RUNTIME_OK=true;
 
 const AGENTS=[
  {id:"orchestrator",name:"ORQUESTRADOR IA",role:"autoridade deliberativa central",color:"IA"},
