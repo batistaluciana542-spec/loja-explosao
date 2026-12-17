@@ -762,6 +762,7 @@ async function continuousAgentDialogue(){
       const [fromId,toId,phase,instruction]=CONTINUOUS_AGENTS[continuousTurn%CONTINUOUS_AGENTS.length];
       continuousTurn++;
       if(state.cycle===0) state.cycle=1;
+      else if(continuousTurn>1 && continuousTurn % CONTINUOUS_AGENTS.length === 1) state.cycle++;
       window.__ISAAC_HEARTBEAT=Date.now();
       setActive([fromId]);
       state.ai.phase="IA EXTERNA · ANALISANDO · "+phase;
