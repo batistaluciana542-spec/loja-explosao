@@ -1,0 +1,2 @@
+export async function testTool(name,fn,{input={},validate=()=>true}={}){const started=Date.now();try{const result=await fn(input);return {name,ok:validate(result),durationMs:Date.now()-started,error:null}}catch(e){return {name,ok:false,durationMs:Date.now()-started,error:String(e)}}}
+export async function testToolset(tools=[]){const results=[];for(const t of tools)results.push(await testTool(t.name,t.fn,t));return {passed:results.filter(x=>x.ok).length,total:results.length,results}}
