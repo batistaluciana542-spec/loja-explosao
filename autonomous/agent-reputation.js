@@ -1,0 +1,3 @@
+const KEY="isaac-agent-reputation-v1";function read(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")}catch{return{}}}function write(v){try{localStorage.setItem(KEY,JSON.stringify(v))}catch{}}
+export function scoreAgent(id,passed){const a=read(),x=a[id]||{attempts:0,successes:0,failures:0,disabled:false};x.attempts++;passed?x.successes++:x.failures++;x.reliability=Math.round(x.successes/x.attempts*100);if(x.attempts>=5&&x.reliability<40)x.disabled=true;a[id]=x;write(a);return x}
+export function getReputation(){return read()} export function isDisabled(id){return Boolean(read()[id]?.disabled)}
