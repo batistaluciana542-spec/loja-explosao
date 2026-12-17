@@ -14,3 +14,5 @@ body{overflow-x:hidden}body:before{content:"";position:fixed;inset:0;pointer-eve
 .current{margin-top:12px}.current #activeAgent{padding:13px 15px;font-size:11px;color:#b9c9dd}.current #statusText{color:#62f3a0}
 @keyframes pulse{50%{opacity:.45;transform:scale(.8)}}@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(max-width:650px){#observerApp{padding:7px 7px 30px}.observerTop{padding:12px}.observerTop strong{font-size:11px}.observerTop small{font-size:8px}.live{font-size:8px}.conversationLog{height:70vh;min-height:480px}.messageText{font-size:11px}.thoughtGrid{grid-template-columns:1fr}.panelHead{font-size:8px}}
+
+#downloadConversation{margin-left:6px;border:1px solid #2a5278;background:#071321;color:#9fdcff;border-radius:8px;padding:5px 8px;font:inherit;font-size:8px;letter-spacing:.8px;cursor:pointer}#downloadConversation:hover{background:#0c2035;color:#fff}@media(max-width:650px){#downloadConversation{font-size:7px;padding:5px 6px}}
