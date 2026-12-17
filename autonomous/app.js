@@ -494,7 +494,8 @@ function restore(){
   state.decision=x.decision||null;
   if(Array.isArray(x.history))x.history.slice(-100).forEach(e=>log(e.agent,e.message,e.meta||"recuperado"));
   if(Array.isArray(x.conversation))state.conversation=x.conversation.slice(-160);
-  if(Array.isArray(x.ideas))state.ideas=x.ideas.slice(-40);\n  if(Array.isArray(x.internal))state.internal=x.internal.slice(-40);
+  if(Array.isArray(x.ideas))state.ideas=x.ideas.slice(-40);
+  if(Array.isArray(x.internal))state.internal=x.internal.slice(-40);
   if(x.environment)state.environment={...state.environment,...x.environment};
   if(x.ai)state.ai={...state.ai,...x.ai};
   if(Array.isArray(x.agenda))state.agenda=x.agenda.slice(-200);
