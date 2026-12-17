@@ -13,3 +13,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:lin
 @media(max-width:600px){#app{padding:10px}.topbar{top:5px}.mission{padding:20px}.agents{grid-template-columns:repeat(2,1fr)}.agent{min-height:105px}.activity{height:62vh}.event{grid-template-columns:58px 1fr}.status #cycle{display:none}}
 
 .debate{margin:12px 0}.debateGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px}.debateCard{padding:12px;border:1px solid #1e304b;border-radius:14px;background:#080f1d;min-height:88px}.debateCard b{font-size:9px;letter-spacing:1px;color:#6fd5ff}.debateCard p{margin:6px 0 0;font-size:10px;line-height:1.45;color:#a9b7cc}.debateCard.selected{border-color:#62f6a2;box-shadow:0 0 20px #62f6a211}@media(max-width:700px){.debateGrid{grid-template-columns:1fr}}
+
+.conversation{margin:12px 0}.conversationLog{height:46vh;min-height:300px;overflow:auto;padding:10px;background:#040914}
+.chatLine{padding:10px 12px;margin-bottom:7px;border:1px solid #172943;border-radius:12px;background:#07101e}
+.chatHead{display:flex;align-items:center;gap:7px;font-size:9px;letter-spacing:.7px;color:#69d5ff}.chatHead span{color:#516984}.chatHead time{margin-left:auto;color:#4d617d;font-size:8px}.chatText{margin-top:6px;font-size:12px;line-height:1.55;color:#d7e1ef;white-space:pre-wrap;overflow-wrap:anywhere}
