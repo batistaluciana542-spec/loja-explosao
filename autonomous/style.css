@@ -17,3 +17,6 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:lin
 .conversation{margin:12px 0}.conversationLog{height:46vh;min-height:300px;overflow:auto;padding:10px;background:#040914}
 .chatLine{padding:10px 12px;margin-bottom:7px;border:1px solid #172943;border-radius:12px;background:#07101e}
 .chatHead{display:flex;align-items:center;gap:7px;font-size:9px;letter-spacing:.7px;color:#69d5ff}.chatHead span{color:#516984}.chatHead time{margin-left:auto;color:#4d617d;font-size:8px}.chatText{margin-top:6px;font-size:12px;line-height:1.55;color:#d7e1ef;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.sovereign{padding:7px 10px;border:1px solid #315a7d;border-radius:999px;color:#7edfff;background:#071827;font-size:8px;letter-spacing:1px;box-shadow:0 0 18px #55d8ff10}
+@media(max-width:700px){.sovereign{display:none}}
