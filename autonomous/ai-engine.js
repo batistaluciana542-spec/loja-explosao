@@ -14,7 +14,7 @@ function cleanJson(text){
   return null;
 }
 
-export async function askAI({mission,state,conversation,role="ORQUESTRADOR IA",timeoutMs=22000}){
+export async function askAI({mission,state,conversation,role="ORQUESTRADOR IA",timeoutMs=16000}){
   const endpoint=window.AUTONOMOUS_OPENROUTER_ENDPOINT||"/api/ai";
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeoutMs);
@@ -29,7 +29,7 @@ export async function askAI({mission,state,conversation,role="ORQUESTRADOR IA",t
   ].join("\n");
   try{
     const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-      model:getModel(),role,system,mission,state,conversation:conversation.slice(-20)
+      model:getModel(),role,system,mission,state,conversation:conversation.slice(-12)
     }),signal:controller.signal});
     if(!r.ok) throw new Error("HTTP "+r.status);
     const raw=await r.text();
