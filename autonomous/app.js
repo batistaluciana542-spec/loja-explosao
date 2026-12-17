@@ -496,3 +496,27 @@ restore();
 renderConversation();
 update();
 boot();
+
+function handleCommand(command){
+ const raw=String(command||"").trim(), low=raw.toLowerCase();
+ if(low==="/status"){update();return {status:state.paused?"PAUSADO":"ATIVO",cycle:state.cycle,turnsLeft:Math.max(0,state.controls.turnLimit-state.debates),agenda:state.agenda.length};}
+ if(low==="/pausar"){state.paused=true;persist();return "PAUSADO";}
+ if(low==="/continuar"){state.paused=false;state.cancelRequested=false;persist();return "CONTINUANDO";}
+ if(low==="/parar"){state.cancelRequested=true;return "CONSOLIDAÇÃO SOLICITADA";}
+ if(low==="/limpar"){state.conversation=[];state.history=[];persist();renderConversation();return "HISTÓRICO LIMPO";}
+ if(low==="/resumo"){return executiveSummary(state.agenda);}
+ if(low==="/ics"){return toICS(state.agenda);}
+ if(low==="/conflitos"){return state.agenda.filter((e,i,a)=>a.some((x,j)=>j!==i&&conflicts([x],e,state.agendaRules.bufferMinutes)));}
+ if(low==="/soberana"){return {decision:state.decision,rigor:state.controls.rigor,lastAudit:state.session.lastAudit};}
+ if(low==="/recalcular"){state.mission="Recalcular a proposta de agenda com todas as regras soberanas.";return "RECALCULANDO";}
+ const m=low.match(/^\/intervalo\s+(\d+)$/);if(m){state.agendaRules.bufferMinutes=Math.max(0,Number(m[1]));persist();update();return "INTERVALO "+m[1]+" MIN";}
+ const h=low.match(/^\/max-horas\s+(\d+(?:\.\d+)?)$/);if(h){state.agendaRules.maxProductiveHours=Number(h[1]);persist();update();return "LIMITE "+h[1]+"H";}
+ const tz=raw.match(/^\/fuso\s+(.+)$/i);if(tz){state.agendaRules.timezone=tz[1].trim();persist();update();return "FUSO "+state.agendaRules.timezone;}
+ if(low==="/manha-livre"||low==="/tarde-livre"||low==="/noite-livre"){state.meeting.rule=low.slice(1);rememberPreference("rules",state.meeting.rule);state.mission="Respeitar regra: "+state.meeting.rule;persist();return "REGRA APLICADA: "+state.meeting.rule;}
+ if(low==="/pensamento on"){state.controls.showThinking=true;return "PENSAMENTO OPERACIONAL VISÍVEL";}
+ if(low==="/pensamento off"){state.controls.showThinking=false;return "PENSAMENTO OPERACIONAL OCULTO";}
+ if(low==="/dry-run"){state.dryRun=true;return "DRY-RUN ATIVO";}
+ if(low==="/auditar"){state.session.lastAudit=new Date().toISOString();auditAgent({name:"AUDITOR",output:JSON.stringify(state)});return "AUDITORIA DISPARADA";}
+ if(low==="/fechar-agenda"){state.readOnly=true;persist();return "AGENDA FECHADA";}
+ return null;
+}
