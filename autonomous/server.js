@@ -232,7 +232,13 @@ function providerConfigured(provider) {
 }
 
 function providerForRole(role) {
-  return ROLE_PROVIDER[String(role || "").toLowerCase()] || "openrouter";
+  const key=String(role||"").toLowerCase();
+  if(key.includes("orquestrador")||key.includes("orchestrator")||key.includes("soberano")) return "openrouter";
+  if(key.includes("observador")||key.includes("observer")||key.includes("construtor")||key.includes("builder")) return "gemini";
+  if(key.includes("explorador")||key.includes("explorer")||key.includes("red team")||key.includes("executor")||key.includes("memória")||key.includes("memory")) return "groq";
+  if(key.includes("pesquisador")||key.includes("researcher")||key.includes("guardião")||key.includes("guardian")||key.includes("verificador")||key.includes("verifier")) return "cloudflare";
+  if(key.includes("crítico")||key.includes("critic")||key.includes("estrategista")||key.includes("strategist")) return "openai";
+  return ROLE_PROVIDER[key] || "openrouter";
 }
 
 function extractJsonText(text) {
