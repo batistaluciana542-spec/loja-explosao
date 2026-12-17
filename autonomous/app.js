@@ -1,6 +1,8 @@
 const AGENTS=[
  {id:"observer",name:"OBSERVADOR",role:"lê o estado",color:"OBSERVAR"},
  {id:"explorer",name:"EXPLORADOR",role:"gera possibilidades",color:"IDEIAS"},
+ {id:"researcher",name:"PESQUISADOR",role:"verifica contexto e evidências",color:"PESQUISA"},
+ {id:"builder",name:"CONSTRUTOR",role:"transforma ideias em planos",color:"PLANO"},
  {id:"critic",name:"CRÍTICO",role:"procura falhas",color:"AVALIAR"},
  {id:"strategist",name:"ESTRATEGISTA",role:"define prioridade",color:"DECISÃO"},
  {id:"executor",name:"EXECUTOR",role:"realiza a próxima ação",color:"EXECUTOR"},
@@ -10,6 +12,7 @@ const AGENTS=[
 const state={cycle:0,mission:"Construir um plano útil sem inventar trabalho.",environment:{prioridade:"explorar oportunidades",energia:"normal",pendencias:[],contexto:"laboratório autônomo"},ideas:[],debates:0,actions:0,verified:0,memories:0,lastAction:"nenhuma",history:[]};
 const $=id=>document.getElementById(id);
 const activity=$("activity");
+const debateBox=$("debate");
 const agentEl={};
 AGENTS.forEach(a=>{const d=document.createElement("article");d.className="agent";d.id="agent-"+a.id;d.innerHTML=`<div class="bar"></div><span class="state">AGUARDANDO</span><h3>${a.name}</h3><p>${a.role}</p>`;$("agents").appendChild(d);agentEl[a.id]=d});
 function wait(ms){return new Promise(r=>setTimeout(r,ms))}
@@ -19,6 +22,7 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":
 async function speak(agent,message,meta){AGENTS.forEach(a=>agentEl[a.id].classList.remove("active"));agentEl[agent.toLowerCase()]?.classList.add("active");agentEl[agent.toLowerCase()]?.querySelector(".state")&&(agentEl[agent.toLowerCase()].querySelector(".state").textContent="TRABALHANDO");log(AGENTS.find(a=>a.id===agent)?.name||agent,message,meta);await wait(280+Math.random()*420)}
 function idle(){AGENTS.forEach(a=>{agentEl[a.id].classList.remove("active");agentEl[a.id].querySelector(".state").textContent="AGUARDANDO"})}
 function update(){ $("cycle").textContent="CICLO "+state.cycle;$("metricIdeas").textContent=state.ideas.length;$("metricDebates").textContent=state.debates;$("metricActions").textContent=state.actions;$("metricVerified").textContent=state.verified;$("metricMemory").textContent=state.memories;$("missionTitle").textContent=state.mission;$("missionSub").textContent=state.lastAction==="nenhuma"?"O núcleo está avaliando o ambiente antes de decidir.":"Último movimento: "+state.lastAction;$("state").innerHTML=[["Missão",state.mission],["Prioridade",state.environment.prioridade],["Contexto",state.environment.contexto],["Pendências",state.environment.pendencias.length?state.environment.pendencias.join(", "):"nenhuma conhecida"],["Última ação",state.lastAction],["Memória acumulada",String(state.memories)],["Regra ativa","observar → propor → criticar → decidir → agir → verificar → aprender"]].map(x=>`<div class="stateRow"><label>${escapeHtml(x[0])}</label><div>${escapeHtml(x[1])}</div></div>`).join("")}
+function showDebate(cards){debateBox.innerHTML=cards.map(x=>`<div class="debateCard ${x.selected?"selected":""}"><b>${escapeHtml(x.agent)}</b><p>${escapeHtml(x.text)}</p></div>`).join("");$("debateStatus").textContent="debate concluído"}
 function candidateIdeas(){return[
  "Mapear a situação atual e procurar uma melhoria concreta.",
  "Quebrar o objetivo em uma ação pequena que possa ser verificada.",
@@ -33,9 +37,20 @@ async function cycle(){
  state.environment.pendencias=state.cycle%4===0?["revisar hipótese atual"]:state.environment.pendencias;
  await speak("explorer","Tenho várias possibilidades. Vou colocá-las na mesa para os outros agentes contestarem.","5 possibilidades");
  state.ideas=candidateIdeas().map(text=>({text,score:0}));state.ideas.forEach(i=>i.score=score(i.text));update();
- await speak("critic","Vou eliminar ideias vagas, arriscadas ou que não tragam benefício verificável.","comparando 5 ideias");
+ await speak("researcher","Vou separar hipótese de fato e procurar contexto suficiente para que o conselho não decida no escuro.","checagem de contexto");
+ await speak("builder","Vou transformar as opções em planos pequenos, mensuráveis e reversíveis.","arquitetando alternativas");
+ const debateCards=state.ideas.slice(0,3).map((i,n)=>({agent:["EXPLORADOR","PESQUISADOR","CONSTRUTOR"][n],text:i.text+" | pontuação preliminar "+i.score+"/100"}));
+ showDebate(debateCards);
+ await speak("critic","Vou contestar cada proposta: benefício, custo, risco, reversibilidade e possibilidade de verificar o resultado.","rodada de crítica");
  state.debates++;state.ideas.sort((a,b)=>b.score-a.score);const best=state.ideas[0];
- await speak("strategist",`A melhor opção agora é: “${best.text}” com prioridade ${best.score}/100.`,"decisão provisória");
+ showDebate([
+  {agent:"EXPLORADOR",text:"Propõe explorar a oportunidade mais promissora.",selected:best===state.ideas[0]},
+  {agent:"PESQUISADOR",text:"Questiona se há contexto suficiente para agir agora."},
+  {agent:"CONSTRUTOR",text:"Prefere um passo pequeno que possa ser desfeito."},
+  {agent:"CRÍTICO",text:"Rejeita ações sem benefício ou verificação claros."},
+  {agent:"ESTRATEGISTA",text:"Compara as opções e prepara a decisão."}
+ ]);
+ await speak("strategist",`Decisão provisória: “${best.text}” com prioridade ${best.score}/100. Se a verificação não confirmar o resultado, o plano será refeito.`,"decisão provisória");
  const shouldAct=best.score>=62&&!/não agir/.test(best.text);
  if(!shouldAct){
    await speak("strategist","Nenhuma ação atingiu um benefício claro. A decisão é observar mais, sem inventar trabalho.","estado: IDLE");
@@ -46,6 +61,7 @@ async function cycle(){
    await speak("verifier","Vou verificar se a ação produziu o efeito esperado antes de declarar sucesso.");
    await wait(350);state.verified++;
    await speak("verifier","A ação passou pela verificação simulada. Se falhasse, eu voltaria ao planejamento em vez de fingir que funcionou.");
+   showDebate([{agent:"VERIFICADOR",text:"Resultado confirmado para o passo executado.",selected:true},{agent:"MEMÓRIA",text:"Aprendizado será preservado para o próximo ciclo."}]);
    state.memories++;await speak("memory","Aprendizado consolidado: ações pequenas e verificáveis têm prioridade sobre sequências desnecessárias.");
  }
  update();idle();$("statusText").textContent="AUTÔNOMO";
