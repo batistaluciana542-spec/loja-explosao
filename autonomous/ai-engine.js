@@ -1,8 +1,8 @@
-const DEFAULT_ENDPOINT="";
-const KEY="isaac-autonomous-ai-endpoint";
+const DEFAULT_MODEL="openrouter/auto";
+const KEY="isaac-autonomous-openrouter-model";
 
-export function getAIEndpoint(){
-  try{return localStorage.getItem(KEY)||window.AUTONOMOUS_AI_ENDPOINT||DEFAULT_ENDPOINT}catch(_){return DEFAULT_ENDPOINT}
+function getModel(){
+  try{return localStorage.getItem(KEY)||window.AUTONOMOUS_OPENROUTER_MODEL||DEFAULT_MODEL}catch(_){return DEFAULT_MODEL}
 }
 
 function cleanJson(text){
@@ -14,42 +14,38 @@ function cleanJson(text){
   return null;
 }
 
-export async function askAI({mission,state,conversation,role="ORQUESTRADOR IA",timeoutMs=18000}){
-  const endpoint=getAIEndpoint();
-  if(!endpoint) return {ok:false,reason:"endpoint_nao_configurado"};
+export async function askAI({mission,state,conversation,role="ORQUESTRADOR IA",timeoutMs=22000}){
+  const endpoint=window.AUTONOMOUS_OPENROUTER_ENDPOINT||"/api/ai";
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeoutMs);
   const system=[
     "Você é o ORQUESTRADOR IA de um núcleo autônomo multiagente.",
     "Trabalhe em português do Brasil.",
-    "Você pode analisar o estado, gerar ideias, comparar alternativas, planejar, criticar e sugerir uma ação segura.",
+    "Analise o estado, gere ideias novas, compare alternativas, critique riscos e proponha uma ação segura.",
     "Não invente fatos, ferramentas, resultados ou ações executadas.",
-    "Não revele raciocínio privado passo a passo. Retorne apenas conclusões, evidências resumidas, riscos, plano e decisão.",
+    "Não revele raciocínio privado passo a passo. Retorne somente conclusões, evidências resumidas, riscos, plano e decisão.",
     "A ação deve ser pequena, reversível e verificável. Se não houver ganho claro, recomende observar.",
     "Responda SOMENTE com JSON válido no formato: {"ideias":[],"evidencias":[],"riscos":[],"plano":[],"decisao":"","criterio_verificacao":"","confianca":0}"
   ].join("\n");
-  const body={
-    role,
-    system,
-    mission,
-    state,
-    conversation:conversation.slice(-20)
-  };
   try{
-    const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:controller.signal});
+    const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+      model:getModel(),role,system,mission,state,conversation:conversation.slice(-20)
+    }),signal:controller.signal});
     if(!r.ok) throw new Error("HTTP "+r.status);
     const raw=await r.text();
-    const data=cleanJson(raw)||cleanJson(JSON.stringify(JSON.parse(raw||"{}").result||JSON.parse(raw||"{}").response||JSON.parse(raw||"{}")));
+    const parsed=JSON.parse(raw||"{}");
+    const candidate=parsed.result||parsed.response||parsed;
+    const data=cleanJson(typeof candidate==="string"?candidate:JSON.stringify(candidate));
     if(!data) throw new Error("resposta_ia_invalida");
-    return {ok:true,data};
+    return {ok:true,data,model:parsed.model||getModel(),usage:parsed.usage||null};
   }catch(e){
     return {ok:false,reason:e.name==="AbortError"?"timeout":e.message};
   }finally{clearTimeout(timer)}
 }
 
-export function setAIEndpoint(url){
+export function setAIModel(model){
   try{
-    if(url)localStorage.setItem(KEY,url);
+    if(model)localStorage.setItem(KEY,model);
     else localStorage.removeItem(KEY);
   }catch(_){}
 }
