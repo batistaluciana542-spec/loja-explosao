@@ -22,6 +22,10 @@ const AGENTS=[
 ];
 
 const state={
+ paused:false,
+ strictLocal:false,
+ dryRun:true,
+ cancelRequested:false,
  cycle:0,
  mission:"Descobrir e executar a próxima melhoria útil, verificável e segura.",
  environment:{
@@ -192,10 +196,13 @@ async function realAgentCall({
  toId="orchestrator",
  instruction
 }){
+ if(isDisabled(fromId)){ audit({kind:"agent_blocked",cycle:state.cycle,agent:fromId,reason:"reputação baixa"}); log("SOBERANO","Agente "+name(fromId)+" bloqueado por baixa confiabilidade.","reputação"); return null; }
  state.ai.phase=phase;
  update();
  setActive([fromId]);
 
+ const routing=chooseMode({sensitive:containsSensitiveData(JSON.stringify({mission:state.mission,instruction})),needsCurrent:phase.includes("PESQUISA"),complexity:phase.includes("DECISÃO")?"high":"medium",localAvailable:false});
+ audit({kind:"routing",cycle:state.cycle,phase,mode:state.strictLocal?"local":routing.mode,reason:state.strictLocal?"modo estritamente local":routing.reason});
  const r=await askAI({
   mission:state.mission,
   state:{
@@ -260,6 +267,8 @@ async function realAgentCall({
 }
 
 async function cycle(){
+ while(state.paused){await sleep(300);if(state.cancelRequested)return;}
+ if(state.cancelRequested){state.cancelRequested=false;return;}
  state.cycle++;
  $("statusText").textContent="OPENROUTER NO COMANDO";
  update();
@@ -334,7 +343,7 @@ async function cycle(){
  talk("orchestrator","strategist",chosenDecision+" Ação proposta: "+chosenAction,"decisão final do cérebro");
  talk("strategist","executor","Executar somente se a ação for autorizada, pequena, reversível e verificável.","ponte de execução");
 
- const canSimulate=!approvalRequired&&!/não agir|aguardar|observar|sem ação|não executar/i.test(chosenAction);
+ const canSimulate=!state.dryRun&&!approvalRequired&&!/não agir|aguardar|observar|sem ação|não executar/i.test(chosenAction);
  if(!canSimulate){
   await sleep(100);
   talk("executor","verifier","Nenhuma ação executada. O cérebro decidiu preservar o estado.","ação não executada");
@@ -343,7 +352,7 @@ async function cycle(){
   sovereignMemory.add({cycle:state.cycle,decision:state.decision,lastAction:state.lastAction});
   state.lastAction="observação contínua: "+chosenAction;
  }else{
-  talk("executor","verifier","Executando somente o passo seguro e simulado autorizado pelo cérebro.","execução simulada");
+  talk("executor","verifier",state.dryRun?"DRY-RUN: plano registrado, nenhuma ação real executada.":"Executando somente o passo seguro autorizado pelo cérebro.","execução");
   state.actions++;
   state.lastAction=chosenAction;
 
@@ -370,6 +379,15 @@ async function cycle(){
  idle();
  $("statusText").textContent="AUTÔNOMO";
 }
+
+window.sovereignControl={
+ pause(){state.paused=true;audit({kind:"control",action:"pause"});log("SOBERANO","Execução pausada.","controle")},
+ resume(){state.paused=false;audit({kind:"control",action:"resume"});log("SOBERANO","Execução retomada.","controle")},
+ cancel(){state.cancelRequested=true;state.paused=false;audit({kind:"control",action:"cancel"});log("SOBERANO","Cancelamento solicitado.","controle")},
+ strictLocal(on=true){state.strictLocal=Boolean(on);audit({kind:"control",action:"strict_local",value:state.strictLocal});log("SOBERANO",state.strictLocal?"Modo estritamente local ativado.":"Modo externo permitido novamente.","privacidade")},
+ dryRun(on=true){state.dryRun=Boolean(on);audit({kind:"control",action:"dry_run",value:state.dryRun});log("SOBERANO",state.dryRun?"DRY-RUN ativado.":"DRY-RUN desativado.","execução")},
+ status(){return {paused:state.paused,strictLocal:state.strictLocal,dryRun:state.dryRun,cycle:state.cycle}}
+};
 
 function restore(){
  try{
