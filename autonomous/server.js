@@ -116,7 +116,7 @@ function readBody(req) {
 
 function sanitizeObserverText(value){
  return String(value??"")
-  .replace(/(?:api[_ -]?key|authorization|bearer|token|secret|password|senha)\s*[:=]\s*[^\s,;]+/gi,"$1=[REDACTED]")
+  .replace(/(?:api[_ -]?key|authorization|bearer|token|secret|password|senha)\s*[:=]\s*[^\s,;]+/gi,"=[REDACTED]")
   .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g,"[CPF REDACTED]")
   .replace(/\b\d{11}\b/g,"[NÚMERO SENSÍVEL REDACTED]")
   .replace(/\s+/g," ").trim().slice(0,700);
