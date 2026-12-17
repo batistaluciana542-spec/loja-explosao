@@ -20,3 +20,5 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:lin
 
 .sovereign{padding:7px 10px;border:1px solid #315a7d;border-radius:999px;color:#7edfff;background:#071827;font-size:8px;letter-spacing:1px;box-shadow:0 0 18px #55d8ff10}
 @media(max-width:700px){.sovereign{display:none}}
+
+.intervention{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}.intervention input{flex:1;min-width:220px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);color:inherit;border-radius:10px;padding:10px}.intervention button,#exportIcs{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:inherit;border-radius:10px;padding:10px 14px;cursor:pointer}.executive{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.executive #executiveSummary{font-weight:700;flex:1}.agent.active .state{font-weight:700}
