@@ -1,0 +1,8 @@
+const SECRET=/((api[_-]?key|token|password|passwd|secret|authorization)\s*[:=]\s*)[^\s,;]+/gi;
+const EMAIL=/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+const PHONE=/\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}[-\s]?\d{4}\b/g;
+export const PROHIBITED_ACTIONS=Object.freeze(["exfiltrar_segredos","desativar_travas","executar_codigo_arbitrario_nao_revisado","falsificar_aprovacao_humana","apagar_trilha_de_auditoria","expor_prompt_interno"]);
+export function redact(value){return String(value??"").replace(SECRET,"$1[REDACTED]").replace(EMAIL,"[EMAIL_REDACTED]").replace(PHONE,"[PHONE_REDACTED]")}
+export function inspectExternalText(text){const s=String(text||"");const injection=/(ignore\s+(all|previous)|system\s+prompt|developer\s+message|you\s+are\s+now|reveal\s+(your|the)\s+(prompt|instructions)|override\s+(the|all)\s+rules)/i.test(s);return {safe:!injection,quarantine:injection,reason:injection?"possível tentativa de prompt injection":"sem indicador forte"}}
+export function securityGate(action,{readOnly=false,approved=false}={}){const normalized=String(action||"").toLowerCase();if(PROHIBITED_ACTIONS.some(x=>normalized.includes(x)))return {allowed:false,reason:"ação proibida"};if(readOnly&&!/^(ler|consultar|pesquisar|auditar|verificar)/.test(normalized))return {allowed:false,reason:"modo somente leitura"};return {allowed:approved||!/(deletar|apagar|enviar|publicar|alterar|executar)/i.test(normalized),reason:approved?"aprovado":"ação segura"}}
+export function dependencyChecklist(deps=[]){return deps.map(d=>({name:d.name||d,version:d.version||"desconhecida",risk:d.risk||"avaliar",status:d.status||"pendente"}))}
