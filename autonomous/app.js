@@ -49,6 +49,7 @@ const state={
    objetivo:"melhorar sem inventar trabalho"
  },
  ideas:[],
+internal:[],
 agenda:[],
 agendaRules:{maxProductiveHours:8,bufferMinutes:15,timezone:"America/Sao_Paulo"},
 meeting:{interrupted:false,rule:""},
@@ -95,6 +96,7 @@ function persist(){
    ...state,
    history:state.history.slice(-180),
    conversation:state.conversation.slice(-160),
+   internal:state.internal.slice(-40),
    ideas:state.ideas.slice(-40)
   }));
  }catch{}
@@ -194,6 +196,20 @@ function normalizeArray(v){
  return Array.isArray(v)?v.filter(Boolean).map(String).slice(0,8):[];
 }
 
+function renderOperationalThinking(){
+ const box=$("operationalThinking");
+ if(!box)return;
+ const rows=(state.internal||[]).slice(-24).reverse();
+ box.innerHTML=rows.length?rows.map(x=>{
+  const fields=[
+   ["Premissas",x.premissas],["Fatos",x.fatos],["Hipóteses",x.hipoteses],["Inferência",x.inferencia],
+   ["Autocrítica",x.autocritica],["Contraexemplo",x.contraexemplo],["Riscos",x.riscos],["Plano B",x.planoB],
+   ["2ª ordem",x.impactoSegundaOrdem],["Descartado",x.oQueFoiDescartado],["Não sabe",x.oQueNaoSabe],["Síntese",x.sintese]
+  ].filter(([,v])=>Array.isArray(v)?v.length:v);
+  return '<details class="opThought"><summary><b>'+esc(x.agent)+'</b><span>'+esc(x.phase)+'</span><i>'+esc(String(x.confianca||0))+'/100</i></summary><div class="opBody">'+fields.map(([k,v])=>'<div><b>'+esc(k)+'</b><p>'+esc(Array.isArray(v)?v.join(' · '):String(v))+'</p></div>').join('')+'</div></details>';
+ }).join(''):'<div class="emptyThought">Aguardando a primeira deliberação estruturada.</div>';
+}
+
 function mergeAI(d){
  const ideas=normalizeArray(d.ideias);
  const evidencias=normalizeArray(d.evidencias);
@@ -284,6 +300,10 @@ async function realAgentCall({
  state.ai.confidence=Math.max(0,Math.min(100,Number(r.data.confianca)||0));
 
  const d=r.data;
+ state.internal=state.internal||[];
+ state.internal.push({agent:name(fromId),phase,confianca:d.confianca,premissas:d.premissas,fatos:d.fatos,hipoteses:d.hipoteses,inferencia:d.inferencia,autocritica:d.autocritica,contraexemplo:d.contraexemplo,riscos:d.riscos,planoB:d.planoB,impactoSegundaOrdem:d.impactoSegundaOrdem,oQueFoiDescartado:d.oQueFoiDescartado,oQueNaoSabe:d.oQueNaoSabe,sintese:d.sintese,time:Date.now()});
+ state.internal=state.internal.slice(-40);
+ renderOperationalThinking();
  const security=auditAgent({name:role,output:JSON.stringify(d)});
  if(!security.securityOk){audit({kind:"quarantine",cycle:state.cycle,phase,issues:security.issues});log("AUDITOR","Saída colocada em quarentena: "+security.issues.join(" | "),"SEGURANÇA");return null;}
  const merged=mergeAI(d);
@@ -474,7 +494,7 @@ function restore(){
   state.decision=x.decision||null;
   if(Array.isArray(x.history))x.history.slice(-100).forEach(e=>log(e.agent,e.message,e.meta||"recuperado"));
   if(Array.isArray(x.conversation))state.conversation=x.conversation.slice(-160);
-  if(Array.isArray(x.ideas))state.ideas=x.ideas.slice(-40);
+  if(Array.isArray(x.ideas))state.ideas=x.ideas.slice(-40);\n  if(Array.isArray(x.internal))state.internal=x.internal.slice(-40);
   if(x.environment)state.environment={...state.environment,...x.environment};
   if(x.ai)state.ai={...state.ai,...x.ai};
   if(Array.isArray(x.agenda))state.agenda=x.agenda.slice(-200);
@@ -506,6 +526,7 @@ async function boot(){
 
 restore();
 renderConversation();
+renderOperationalThinking();
 update();
 boot();
 
