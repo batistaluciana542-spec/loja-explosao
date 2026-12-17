@@ -174,6 +174,7 @@ function applySnapshot(x){
  if(Array.isArray(x.internal))state.internal=x.internal.slice(-500);
  if(x.environment)state.environment={...state.environment,...x.environment};
  if(x.ai)state.ai={...state.ai,...x.ai};
+ if(x.isaacObservation)state.isaacObservation={...state.isaacObservation,...x.isaacObservation};
  if(Array.isArray(x.agenda))state.agenda=x.agenda.slice(-2000);
  if(x.agendaRules)state.agendaRules={...state.agendaRules,...x.agendaRules};
  if(x.meeting)state.meeting={...state.meeting,...x.meeting};
@@ -694,20 +695,62 @@ function localContinuousTurn(fromId,toId,phase,instruction){
     instruction:instruction+" Contexto imediato: "+last,
     state
   });
-  const templates={
-    observer:"Estou procurando no Isaac um comportamento que pode ser melhorado e separando evidência de hipótese.",
-    explorer:"Encontrei uma possível melhoria para o Isaac. Agora ela precisa ser concreta, pequena e testável.",
-    researcher:"Vou verificar quais fatos sustentam a ideia e quais dados ainda faltam antes de tratá-la como recomendação.",
-    critic:"Vou atacar a melhoria favorita e procurar uma regressão que faça o Isaac piorar em outra área.",
-    redteam:"Vou tentar quebrar a proposta com um contraexemplo antes que alguém pense em implementá-la.",
-    guardian:"A melhoria precisa ser segura, reversível e autorizada. Nenhuma alteração será aplicada automaticamente.",
-    strategist:"Vou priorizar a melhoria que oferece maior ganho ao Isaac com risco e complexidade controlados.",
-    builder:"Vou transformar a ideia em uma proposta técnica pequena, sem modificar o código do Isaac.",
-    verifier:"Vou definir o teste que provaria a melhoria e também o sinal que denunciaria uma regressão.",
-    memory:"Vou guardar a ideia, as evidências, os riscos e o teste para que o próximo ciclo não recomece do zero.",
-    orchestrator:"Vou consolidar a melhor melhoria candidata e escolher a próxima pergunta sobre o Isaac."
+  const obs=state.isaacObservation||{};
+  const recent=state.conversation.slice(-6).map(x=>String(x.message||"")).filter(Boolean);
+  const observed=(obs.summary||[]).slice(-5).map(x=>String(x.text||"")).filter(Boolean);
+  const idea=state.ideas.slice(-3).map(x=>typeof x==="string"?x:x.text).filter(Boolean);
+  const candidates={
+    observer:[
+      "Observei sinais recentes do Isaac: "+(observed.slice(-2).join(" | ")||"a coleta ainda está limitada.")+". Vou separar comportamento observado de hipótese.",
+      "Há um ponto recente no Isaac que merece investigação: "+(observed[observed.length-1]||"nenhum evento novo foi confirmado.")+"."
+    ],
+    explorer:[
+      "A partir do último sinal observado, considero esta direção: "+(idea[idea.length-1]||"melhorar a interpretação de um comportamento real")+". Ela ainda é candidata, não fato.",
+      "Vou combinar o sinal observado com uma melhoria pequena e testável, evitando assumir que a causa já foi descoberta."
+    ],
+    researcher:[
+      "A evidência disponível é: "+(observed.slice(-2).join(" | ")||"insuficiente")+". Ainda falta confirmar a causa antes de recomendar implementação.",
+      "Vou distinguir o que o log mostra do que estamos inferindo e definir que dado falta para testar a hipótese."
+    ],
+    critic:[
+      "Vou procurar uma forma de a proposta "+(idea[idea.length-1]||"falhar")+" causar regressão em outra parte do Isaac.",
+      "A hipótese atual precisa sobreviver a um contraexemplo. Vou atacar a premissa mais frágil."
+    ],
+    redteam:[
+      "Vou testar a proposta contra um cenário diferente do observado, especialmente onde a mesma regra poderia interpretar algo errado.",
+      "Vou procurar um caso em que a melhoria resolva o sinal atual mas crie um problema secundário."
+    ],
+    guardian:[
+      "Antes de recomendar qualquer mudança, vou conferir reversibilidade, autorização e impacto sobre voz, memória e conversa.",
+      "A proposta só passa se houver evidência suficiente, teste observável e nenhuma execução automática."
+    ],
+    strategist:[
+      "Entre as alternativas, vou priorizar a que ataca o sinal real observado com menor risco e um teste claro.",
+      "A melhor candidata deve melhorar o Isaac sem depender de uma suposição que ainda não foi verificada."
+    ],
+    builder:[
+      "Vou transformar a candidata em uma mudança técnica pequena, isolada e reversível, sem afirmar que ela já foi implementada.",
+      "O projeto técnico precisa indicar exatamente o componente afetado e como verificar a mudança."
+    ],
+    verifier:[
+      "Vou definir um teste que reproduza o comportamento observado e um sinal objetivo de sucesso ou regressão.",
+      "Sem reprodução do problema e critério mensurável, a melhoria continua sendo apenas hipótese."
+    ],
+    memory:[
+      "Vou registrar o que foi observado, o que foi apenas hipótese, o que foi rejeitado e qual teste falta.",
+      "O próximo ciclo deve herdar esta evidência para não repetir a investigação sem necessidade."
+    ],
+    orchestrator:[
+      "Vou consolidar a evidência recente, descartar conclusões frágeis e escolher a próxima pergunta sobre o Isaac.",
+      "A próxima investigação deve partir do último sinal real, não de uma resposta genérica."
+    ]
   };
-  return {...d,fala:templates[fromId]||d.fala};
+  const pool=candidates[fromId]||[d.fala];
+  const index=(continuousTurn+state.cycle+state.conversation.length)%pool.length;
+  let fala=pool[index];
+  const prior=recent.slice(-3);
+  if(prior.some(x=>x===fala)) fala=pool[(index+1)%pool.length];
+  return {...d,fala};
 }
 
 async function continuousAgentDialogue(){
