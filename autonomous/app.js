@@ -91,6 +91,9 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const name=id=>AGENTS.find(a=>a.id===id)?.name||id;
 
+window.__ISAAC_APP_STARTED=true;
+window.__ISAAC_HEARTBEAT=Date.now();
+
 const PERSIST_KEY="isaac-autonomous-state";
 const DB_NAME="isaac-autonomous-memory";
 const DB_VERSION=1;
@@ -670,6 +673,7 @@ async function continuousAgentDialogue(){
   continuousDialogueRunning=true;
   while(true){
     try{
+      window.__ISAAC_HEARTBEAT=Date.now();
       const [fromId,toId,phase,instruction]=CONTINUOUS_AGENTS[continuousTurn%CONTINUOUS_AGENTS.length];
       continuousTurn++;
       setActive([fromId]);
@@ -730,6 +734,7 @@ async function continuousAgentDialogue(){
 }
 
 await restore();
+window.__ISAAC_HEARTBEAT=Date.now();
 renderConversation();
 renderOperationalThinking();
 update();
