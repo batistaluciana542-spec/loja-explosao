@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Isaac Autonomous Core</title>
+<title>Isaac Pensamentos · Laboratório de Evolução</title>
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <main id="observerApp">
 <header class="observerTop">
-  <div><span class="pulse"></span><strong>ISAAC AUTONOMOUS CORE</strong><small>deliberação multiagente contínua</small></div>
+  <div><span class="pulse"></span><strong>ISAAC PENSAMENTOS</strong><small>laboratório autônomo de evolução do Isaac</small></div>
   <div class="live"><i></i> AO VIVO <span id="cycle">CICLO 0</span></div>
 </header>
 
 <section class="conversation panel">
   <div class="panelHead">
-    <b>CONVERSA DOS AGENTES</b>
-    <span>OPENROUTER · SOBERANO · AUTÔNOMO</span>
+    <b>CONVERSA SOBRE MELHORIAS DO ISAAC</b>
+    <span>OPENROUTER · SOBERANO · LABORATÓRIO</span>
   </div>
   <div id="conversation" class="conversationLog"></div>
 </section>
@@ -24,7 +24,7 @@
 <section class="operational panel">
   <div class="panelHead">
     <b>DELIBERAÇÃO OPERACIONAL</b>
-    <span>evidências · hipóteses · críticas · riscos · decisão</span>
+    <span>melhorias · evidências · críticas · riscos · testes</span>
   </div>
   <div id="operationalThinking" class="operationalLog"></div>
 </section>
@@ -51,17 +51,17 @@ window.ISAAC_RUNTIME_OK=false;
  const status=document.getElementById("statusText");
  const names={orchestrator:"ORQUESTRADOR IA",observer:"OBSERVADOR",explorer:"EXPLORADOR",researcher:"PESQUISADOR",builder:"CONSTRUTOR",critic:"CRÍTICO",redteam:"RED TEAM",guardian:"GUARDIÃO",strategist:"ESTRATEGISTA",executor:"EXECUTOR",verifier:"VERIFICADOR",memory:"MEMÓRIA"};
  const chain=[
-  ["observer","explorer","OBSERVAÇÃO","Separei o estado disponível entre fatos, hipóteses e lacunas. A próxima questão precisa ser observável."],
-  ["explorer","researcher","EXPLORAÇÃO","Encontrei uma alternativa pequena e reversível. Antes de agir, ela precisa passar por evidência e crítica."],
-  ["researcher","critic","PESQUISA","A evidência disponível não fecha todas as lacunas. Vou manter o que é fato separado do que ainda é hipótese."],
-  ["critic","redteam","CRÍTICA","A proposta pode falhar se uma premissa estiver errada. Vou atacar essa premissa antes de recomendar avanço."],
-  ["redteam","guardian","RED TEAM","Procurei um cenário de falha. O caminho precisa continuar reversível e não pode depender de autorização inexistente."],
-  ["guardian","strategist","GUARDA","Os limites estão claros: preservar o estado, evitar ação irreversível e exigir verificação objetiva."],
-  ["strategist","builder","ESTRATÉGIA","A melhor alternativa é a que produz aprendizado verificável com o menor risco."],
-  ["builder","verifier","PLANO","Transformei a decisão em um próximo passo pequeno, isolado e fácil de verificar."],
-  ["verifier","memory","VERIFICAÇÃO","Sucesso só pode ser declarado se existir um resultado observável que confirme o critério."],
-  ["memory","orchestrator","MEMÓRIA","Registrei decisão, dúvidas e riscos para que o próximo ciclo não comece do zero."],
-  ["orchestrator","observer","DECISÃO","A deliberação continua. Recomeço pela observação para comparar o novo estado com o anterior."]
+  ["observer","explorer","OBSERVAÇÃO","Estou observando o Isaac para encontrar uma melhoria concreta, separando fatos de hipóteses."],
+  ["explorer","researcher","EXPLORAÇÃO","Encontrei uma ideia de melhoria para o Isaac. Antes de recomendar implementação, ela precisa de evidência e crítica."],
+  ["researcher","critic","PESQUISA","Vou separar o que sabemos sobre o Isaac do que ainda precisa ser pesquisado antes de chamar isso de melhoria."],
+  ["critic","redteam","CRÍTICA","Vou tentar derrubar a melhoria proposta e procurar regressões, custos e contraexemplos."],
+  ["redteam","guardian","RED TEAM","Procurei um cenário em que a melhoria piora outra parte do Isaac. Nenhuma alteração deve ser aplicada automaticamente."],
+  ["guardian","strategist","GUARDA","A proposta precisa ser segura, reversível, autorizada e acompanhada de um teste objetivo."],
+  ["strategist","builder","ESTRATÉGIA","A melhor melhoria é a que traz ganho real ao Isaac com risco e complexidade controlados."],
+  ["builder","verifier","PLANO","Transformei a ideia em uma proposta técnica pequena, sem alterar o Isaac."],
+  ["verifier","memory","VERIFICAÇÃO","A melhoria só será considerada boa se um teste observável confirmar o ganho e não houver regressão."],
+  ["memory","orchestrator","MEMÓRIA","Registrei a melhoria, evidências, riscos e teste para que o próximo ciclo continue evoluindo o Isaac."],
+  ["orchestrator","observer","DECISÃO","A deliberação continua. Recomeço procurando a próxima oportunidade de evolução do Isaac."]
  ];
  function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
  function read(){try{return JSON.parse(localStorage.getItem("isaac-autonomous-state")||"null")}catch{return null}}
