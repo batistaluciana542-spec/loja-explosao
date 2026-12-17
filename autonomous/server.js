@@ -4,6 +4,8 @@ const PORT = Number(process.env.PORT || 10000);
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 const MODEL = process.env.OPENROUTER_MODEL || "openrouter/auto";
 const SITE_URL = process.env.SITE_URL || "https://batistaluciana542-spec.github.io/loja-explosao/";
+const ISAAC_OBSERVER_URL = String(process.env.ISAAC_OBSERVER_URL || "https://one-money.onrender.com").replace(/\/$/,"");
+const ISAAC_OBSERVER_API_KEY = String(process.env.ISAAC_OBSERVER_API_KEY || "").trim();
 const MAX_INPUT = 2_000_000;
 const MAX_CONTEXT_MESSAGES = 80;
 
@@ -110,6 +112,50 @@ function readBody(req) {
     });
     req.on("error", reject);
   });
+}
+
+async function fetchIsaacObservation(limit=80){
+  const headers={"Accept":"application/json"};
+  if(ISAAC_OBSERVER_API_KEY)headers["x-api-key"]=ISAAC_OBSERVER_API_KEY;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),9000);
+  try{
+    const [monitorRes,conversationRes]=await Promise.all([
+      fetch(ISAAC_OBSERVER_URL+"/api/monitor?limit="+encodeURIComponent(limit)+"&telemetryLimit="+encodeURIComponent(limit)+"&learningLimit=100",{headers,signal:controller.signal}),
+      fetch(ISAAC_OBSERVER_URL+"/api/conversation?all=1",{headers,signal:controller.signal})
+    ]);
+    const monitor=await monitorRes.json().catch(()=>({}));
+    const conversation=await conversationRes.json().catch(()=>({}));
+    if(!monitorRes.ok && !conversationRes.ok)throw new Error("Isaac respondeu com erro HTTP.");
+    const logs=Array.isArray(monitor.logs)?monitor.logs.slice(-limit):[];
+    const telemetry=Array.isArray(monitor.telemetry)?monitor.telemetry.slice(-limit):[];
+    const learning=Array.isArray(monitor.learning)?monitor.learning.slice(-100):[];
+    const messages=Array.isArray(conversation.messages)?conversation.messages.slice(-100):[];
+    const system=monitor.system||{};
+    const memory=monitor.memory||{};
+    const summary=[];
+    const add=(kind,text,time)=>{if(text)summary.push({kind,text:String(text).slice(0,700),time:time||new Date().toLocaleTimeString("pt-BR")});};
+    add("CONVERSA",messages.length+" mensagens recentes observadas");
+    for(const x of messages.slice(-12)){
+      const role=String(x.role||x.from||"").toUpperCase();
+      const content=String(x.content||x.message||x.text||"").replace(/\s+/g," ").trim();
+      if(content)add(role==="USER"?"USUÁRIO":"ISAAC",content);
+    }
+    for(const x of logs.slice(-18)){
+      const kind=String(x.kind||x.agent||"LOG");
+      const payload=typeof x.message==="string"?x.message:JSON.stringify(x.message||x.data||"");
+      if(payload)add(kind,payload,x.time);
+    }
+    if(system.voice!==undefined)add("VOZ",system.voice?"ElevenLabs/TTS configurado":"TTS não configurado");
+    if(memory.learnedExamples!==undefined)add("APRENDIZADO",memory.learnedExamples+" exemplos persistidos");
+    return {
+      ok:true,available:true,status:"online",source:ISAAC_OBSERVER_URL,
+      fetchedAt:new Date().toISOString(),
+      health:{ok:true,observer:"monitor",engine:system.engine||"Isaac Core"},
+      system,memory,conversation:{messages:messages.length,totalMessages:messages.length},
+      logs,telemetry,learning,summary:summary.slice(-80),errors:[]
+    };
+  }finally{clearTimeout(timer);}
 }
 
 function systemPrompt(phase, role) {
@@ -249,8 +295,20 @@ const server = http.createServer(async (req, res) => {
       structuredOutputs: true,
       keyConfigured: Boolean(OPENROUTER_API_KEY),
       observerUrl: "/autonomous/",
+      isaacObserver: ISAAC_OBSERVER_URL,
+      isaacObserverKeyConfigured: Boolean(ISAAC_OBSERVER_API_KEY),
       time: new Date().toISOString()
     });
+  }
+
+  if (req.method === "GET" && req.url.startsWith("/api/isaac-observation")) {
+    try {
+      const u = new URL(req.url, "http://localhost");
+      const limit = Math.max(10, Math.min(100, Number(u.searchParams.get("limit") || 80)));
+      return send(res, 200, await fetchIsaacObservation(limit));
+    } catch (error) {
+      return send(res, 502, {ok:false,available:false,status:"erro",source:ISAAC_OBSERVER_URL,error:error?.name==="AbortError"?"Timeout ao observar o Isaac.":(error?.message||"Falha ao observar o Isaac.")});
+    }
   }
 
   if (serveStatic(req, res)) return;
