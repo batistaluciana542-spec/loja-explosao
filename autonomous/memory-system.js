@@ -1,0 +1,11 @@
+const KEY="isaac-sovereign-memory-v2",ERRORS="isaac-sovereign-errors-v1",CHANGELOG="isaac-memory-changelog-v1";
+const TYPES=["short_term","episodic","semantic","preference","procedure","architecture","error","template"];
+function read(k,f=[]){try{return JSON.parse(localStorage.getItem(k)||JSON.stringify(f))}catch{return f}}function write(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
+function id(){return "mem-"+Date.now()+"-"+Math.random().toString(36).slice(2,7)}
+export function saveMemory({type="semantic",content,tags=[],source="user",project="default",confidence=1,expiresAt=null}={}){if(!TYPES.includes(type)||!content)return null;const m={id:id(),type,content:String(content).slice(0,4000),tags,source,project,confidence,timestamp:new Date().toISOString(),expiresAt};const all=read(KEY);const duplicate=all.find(x=>x.project===project&&x.content.toLowerCase()===m.content.toLowerCase());if(duplicate)return duplicate;all.push(m);write(KEY,all.slice(-3000));return m}
+export function searchMemory(query,{project="default",limit=12}={}){const q=String(query).toLowerCase();return read(KEY).filter(m=>m.project===project&&(!m.expiresAt||new Date(m.expiresAt)>new Date())).map(m=>({...m,score:q.split(/\s+/).filter(Boolean).reduce((n,w)=>n+(m.content.toLowerCase().includes(w)?1:0),0)})).filter(m=>m.score>0).sort((a,b)=>b.score-a.score).slice(0,limit)}
+export function forget(id){const all=read(KEY);const found=all.find(x=>x.id===id);write(KEY,all.filter(x=>x.id!==id));if(found)write(CHANGELOG,[...read(CHANGELOG),{action:"forget",id,time:new Date().toISOString()}].slice(-1000));return Boolean(found)}
+export function memoryHealth(){const all=read(KEY);const now=Date.now();return{total:all.length,duplicates:all.length-new Set(all.map(x=>x.project+"|"+x.content)).size,expired:all.filter(x=>x.expiresAt&&new Date(x.expiresAt).getTime()<now).length,oldest:all[0]?.timestamp||null,projects:[...new Set(all.map(x=>x.project))]}}
+export function recordError(error,agent){const a=read(ERRORS);a.push({error:String(error),agent,time:new Date().toISOString()});write(ERRORS,a.slice(-1000))}
+export function exportMemory(){return JSON.stringify({version:2,exportedAt:new Date().toISOString(),memory:read(KEY),errors:read(ERRORS),changelog:read(CHANGELOG)},null,2)}
+export function amnesia(){write(KEY,[])}
