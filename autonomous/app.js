@@ -603,7 +603,10 @@ window.sovereignControl={
 async function restore(){
  try{
   const local=JSON.parse(localStorage.getItem(PERSIST_KEY)||"null");
-  const durable=await loadDurable();
+  const durable=await Promise.race([
+   loadDurable(),
+   new Promise(resolve=>setTimeout(()=>resolve(null),900))
+  ]);
   const x=(durable?.savedAt||0)>(local?.savedAt||0)?durable:local;
   if(x)applySnapshot(x);
  }catch(_){}
@@ -676,6 +679,8 @@ async function continuousAgentDialogue(){
       window.__ISAAC_HEARTBEAT=Date.now();
       const [fromId,toId,phase,instruction]=CONTINUOUS_AGENTS[continuousTurn%CONTINUOUS_AGENTS.length];
       continuousTurn++;
+      if(state.cycle===0) state.cycle=1;
+      window.__ISAAC_HEARTBEAT=Date.now();
       setActive([fromId]);
       state.ai.phase="CONVERSA CONTÍNUA · "+phase;
       update();
@@ -733,14 +738,14 @@ async function continuousAgentDialogue(){
   }
 }
 
-await restore();
+restore().catch(()=>{});
 window.__ISAAC_HEARTBEAT=Date.now();
 renderConversation();
 renderOperationalThinking();
 update();
 persist();
-boot();
 continuousAgentDialogue();
+boot();
 
 function handleCommand(command){
  const raw=String(command||"").trim(), low=raw.toLowerCase();
