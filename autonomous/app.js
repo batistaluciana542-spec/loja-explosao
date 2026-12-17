@@ -92,6 +92,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const name=id=>AGENTS.find(a=>a.id===id)?.name||id;
 
 window.__ISAAC_APP_STARTED=true;
+window.ISAAC_RUNTIME_OK=true;
 window.__ISAAC_HEARTBEAT=Date.now();
 
 const PERSIST_KEY="isaac-autonomous-state";
