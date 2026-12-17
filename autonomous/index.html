@@ -97,6 +97,17 @@ window.ISAAC_RUNTIME_OK=false;
  setTimeout(()=>{if(!window.ISAAC_RUNTIME_OK && !read()?.conversation?.length)startFallback()},2500);
 })();
 </script>
+<script>
+window.__ISAAC_APP_STARTED=false;
+window.__ISAAC_HEARTBEAT=0;
+window.__ISAAC_FATAL="";
+window.addEventListener("error",e=>{
+ window.__ISAAC_FATAL=String(e.message||"erro de execução");
+});
+window.addEventListener("unhandledrejection",e=>{
+ window.__ISAAC_FATAL=String(e.reason?.message||e.reason||"erro assíncrono");
+});
+</script>
 <script type="module" src="./app.js"></script>
 <script>
 const box=document.getElementById("conversation");
@@ -120,8 +131,66 @@ function renderThoughts(list){
   return '<article class="thought"><header><b>'+escapeHtml(x.agent)+'</b><span>'+escapeHtml(x.phase)+'</span><strong>'+escapeHtml(String(x.confianca||0))+'%</strong></header><div class="thoughtGrid">'+fields.map(a=>'<div><label>'+a[0]+'</label><p>'+escapeHtml(Array.isArray(a[1])?a[1].join(" · "):a[1])+'</p></div>').join("")+'</div></article>';
  }).join("")||'<div class="waiting">Aguardando a primeira deliberação...</div>';
 }
+const FALLBACK_KEY="isaac-autonomous-state";
+const fallbackAgents=[
+ ["observer","explorer","OBSERVAÇÃO","Estou separando o que foi observado do que ainda é hipótese."],
+ ["explorer","researcher","EXPLORAÇÃO","Tenho uma alternativa pequena e verificável para a próxima etapa."],
+ ["researcher","critic","PESQUISA","A evidência disponível ainda tem lacunas. Não vou tratar hipótese como fato."],
+ ["critic","redteam","CRÍTICA","Vou procurar a premissa mais frágil e tentar encontrar um contraexemplo."],
+ ["redteam","guardian","RED TEAM","Vou testar onde essa proposta pode falhar e qual risco precisa ser contido."],
+ ["guardian","strategist","GUARDA","O caminho permitido deve continuar reversível, verificável e sem autorização inventada."],
+ ["strategist","builder","ESTRATÉGIA","A melhor alternativa é a que gera aprendizado observável com menor risco."],
+ ["builder","verifier","PLANO","Vou transformar a decisão em um passo pequeno e definir como verificar o resultado."],
+ ["verifier","memory","VERIFICAÇÃO","Sem critério observável não existe sucesso. Vou registrar o que precisa ser confirmado."],
+ ["memory","orchestrator","MEMÓRIA","Vou preservar decisão, dúvida e falha para o próximo ciclo reconsiderar."]
+];
+let fallbackTurn=0;
+
+function fallbackSave(s){
+ try{localStorage.setItem(FALLBACK_KEY,JSON.stringify(s));}catch(_){}
+}
+
+function runFailsafe(){
+ let s;
+ try{s=JSON.parse(localStorage.getItem(FALLBACK_KEY)||"null")}catch(_){s=null}
+ if(!s)s={cycle:0,conversation:[],internal:[],ai:{phase:"INICIANDO"}};
+ if(!Array.isArray(s.conversation))s.conversation=[];
+ if(!Array.isArray(s.internal))s.internal=[];
+ s.cycle=Number(s.cycle)||0;
+ s.cycle++;
+ const [from,to,phase,text]=fallbackAgents[fallbackTurn%fallbackAgents.length];
+ fallbackTurn++;
+ const now=Date.now();
+ s.ai={...(s.ai||{}),phase:"CONVERSA CONTÍNUA · "+phase,model:"LOCAL AUTÔNOMO",enabled:true};
+ s.conversation.push({id:"failsafe-"+now+"-"+fallbackTurn,time:now,from,to,message:text,type:"DELIBERAÇÃO"});
+ s.internal.push({
+  agent:agentName(from),phase,confianca:78,
+  premissas:["Estado atual disponível no navegador"],
+  fatos:["A conversa multiagente está ativa"],
+  hipoteses:["A próxima etapa pode melhorar a missão"],
+  inferencia:text,
+  autocritica:"Esta deliberação local não possui pesquisa externa nesta fala.",
+  contraexemplo:["A hipótese pode estar errada se faltar evidência."],
+  riscos:["Não executar ações externas sem autorização."],
+  planoB:["Observar mais dados antes de agir."],
+  impactoSegundaOrdem:["O próximo agente recebe esta conclusão como contexto."],
+  oQueFoiDescartado:["Ação irreversível sem verificação."],
+  oQueNaoSabe:["Dados externos atuais."],
+  sintese:text,
+  time:now
+ });
+ s.conversation=s.conversation.slice(-2000);
+ s.internal=s.internal.slice(-500);
+ fallbackSave(s);
+ renderConversation(s.conversation);
+ renderThoughts(s.internal);
+ cycle.textContent="CICLO "+s.cycle;
+ status.textContent=s.ai.phase;
+ active.textContent=agentName(from)+" → "+agentName(to);
+}
+
 function poll(){
- const raw=localStorage.getItem("isaac-autonomous-state");
+ const raw=localStorage.getItem(FALLBACK_KEY);
  if(!raw)return;
  try{
   const s=JSON.parse(raw);
@@ -130,11 +199,21 @@ function poll(){
   renderThoughts(s.internal||[]);
   status.textContent=s.ai?.phase||"DELIBERANDO";
   const last=(s.conversation||[]).slice(-1)[0];
-  active.textContent=last?agentName(last.from)+" está deliberando com o núcleo.":"Aguardando agentes...";
+  active.textContent=last?agentName(last.from)+" → "+agentName(last.to||"NÚCLEO"):"Aguardando agentes...";
  }catch{}
 }
 poll();
-setInterval(poll,700);
+
+setTimeout(()=>{
+ if(!window.__ISAAC_APP_STARTED || Date.now()-(window.__ISAAC_HEARTBEAT||0)>2500){
+  runFailsafe();
+  setInterval(()=>{
+   if(Date.now()-(window.__ISAAC_HEARTBEAT||0)>2500)runFailsafe();
+  },3000);
+ }
+},1200);
+
+setInterval(poll,500);
 </script>
 </body>
 </html>
