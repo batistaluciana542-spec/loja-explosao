@@ -179,7 +179,7 @@ function systemPrompt(phase, role) {
     "Se não houver dados suficientes para uma conclusão, diga exatamente qual dado falta. Não preencha a lacuna com frases genéricas.",
     "Nunca invente fatos, pesquisas, ferramentas usadas, ações realizadas ou resultados.",
     "Separe claramente evidência, hipótese, risco e decisão.",
-    "Toda fala deve acrescentar pelo menos uma destas coisas: nova hipótese, evidência interpretada, contraexemplo, risco específico, alternativa, teste, correção ou conclusão."
+    "Toda fala deve acrescentar pelo menos uma destas coisas: nova hipótese, evidência interpretada, contraexemplo, risco específico, alternativa, teste, correção ou conclusão.",
     "Quando faltar informação, diga o que falta e indique como verificar.",
     "Não exponha cadeia de pensamento privada passo a passo. A propriedade 'fala' deve ser uma justificativa operacional resumida, não uma transcrição de raciocínio interno.",
     "As propostas devem respeitar as políticas do sistema, ser autorizadas, seguras, reversíveis quando possível e verificáveis. Não aplique alterações no Isaac automaticamente: entregue propostas técnicas e critérios de teste.",
