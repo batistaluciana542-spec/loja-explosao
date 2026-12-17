@@ -228,7 +228,7 @@ function log(agent,message,meta=""){
 function talk(from,to,message,meta=""){
  const busMessage=makeMessage({from,to,type:"PEDIDO",objective:state.mission,content:message,priority:classifyPriority(message),cycle:state.cycle});
  if(!orchestrator.active.has(from)){orchestrator.register({id:from,name:name(from),role:"agente dinamicamente registrado"});}
- state.conversation.push({...busMessage,time:Date.now(),from,to,message});
+ state.conversation.push({...busMessage,time:Date.now(),from,to,message,source:meta||"núcleo"});
  audit({kind:"message",cycle:state.cycle,from,to,type:busMessage.type,priority:busMessage.priority,message});
  agentTemporaryMemory.add({cycle:state.cycle,from,to,message});
  state.conversation=state.conversation.slice(-160);
@@ -764,11 +764,11 @@ async function continuousAgentDialogue(){
       if(state.cycle===0) state.cycle=1;
       window.__ISAAC_HEARTBEAT=Date.now();
       setActive([fromId]);
-      state.ai.phase="CONVERSA CONTÍNUA · "+phase;
+      state.ai.phase="IA EXTERNA · ANALISANDO · "+phase;
       update();
 
       let d=null;
-      const useOpenRouter=(continuousTurn%4===0);
+      const useOpenRouter=true;
       if(useOpenRouter){
         const r=await askAI({
           mission:state.mission,
@@ -783,7 +783,7 @@ async function continuousAgentDialogue(){
           conversation:state.conversation,
           role:name(fromId),
           phase,
-          timeoutMs:7000,
+          timeoutMs:12000,
           sessionId:"isaac-continuous-"+state.cycle+"-"+continuousTurn
         });
         state.ai.calls++;
@@ -793,6 +793,7 @@ async function continuousAgentDialogue(){
           state.ai.model=r.model||"OpenRouter";
           state.ai.confidence=Number(d.confianca)||0;
           state.ai.last=d.decisao||d.fala||"deliberação recebida";
+          state.lastAction="IA EXTERNA analisando: "+phase;
           state.internal.push({
             agent:name(fromId),phase,confianca:d.confianca,premissas:d.premissas,fatos:d.fatos,
             hipoteses:d.hipoteses,inferencia:d.inferencia,autocritica:d.autocritica,
@@ -808,8 +809,8 @@ async function continuousAgentDialogue(){
 
       const speech=String(d.fala||d.decisao||"Deliberação concluída.");
       talk(fromId,toId,speech,useOpenRouter&&state.ai.model!=="local-fallback"
-        ?"OPENROUTER · conversa contínua"
-        :"LOCAL · conversa contínua");
+        ?"OPENROUTER · IA EXTERNA · conversa contínua"
+        :"LOCAL · fallback · conversa contínua");
       state.lastAction="conversa contínua entre agentes";
       persist();
       update();
