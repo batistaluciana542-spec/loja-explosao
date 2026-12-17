@@ -193,6 +193,210 @@ function systemPrompt(phase, role) {
   ].join("\n");
 }
 
+
+// =====================================================
+// CONSELHO DE IAS DO PRIMORIS
+// Cada especialista usa um provedor diferente quando a chave
+// estiver configurada. O OpenRouter continua como árbitro.
+// =====================================================
+const PROVIDER_MODELS = {
+  gemini: process.env.GEMINI_MODEL || "gemini-3.8-flash",
+  groq: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+  openai: process.env.OPENAI_MODEL || "gpt-4o-mini",
+  cloudflare: process.env.CLOUDFLARE_MODEL || "@cf/openai/gpt-oss-120b",
+  openrouter: MODEL
+};
+
+const ROLE_PROVIDER = {
+  orchestrator: "openrouter",
+  observer: "gemini",
+  explorer: "groq",
+  researcher: "cloudflare",
+  critic: "openai",
+  redteam: "groq",
+  guardian: "cloudflare",
+  strategist: "openai",
+  builder: "gemini",
+  executor: "groq",
+  verifier: "cloudflare",
+  memory: "groq"
+};
+
+function providerConfigured(provider) {
+  if (provider === "gemini") return Boolean(process.env.GEMINI_API_KEY);
+  if (provider === "groq") return Boolean(process.env.GROQ_API_KEY);
+  if (provider === "openai") return Boolean(process.env.OPENAI_API_KEY);
+  if (provider === "cloudflare") return Boolean(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID);
+  if (provider === "openrouter") return Boolean(OPENROUTER_API_KEY);
+  return false;
+}
+
+function providerForRole(role) {
+  return ROLE_PROVIDER[String(role || "").toLowerCase()] || "openrouter";
+}
+
+function extractJsonText(text) {
+  const raw = String(text || "").trim()
+    .replace(/^\u0060\u0060\u0060(?:json)?\s*/i, "")
+    .replace(/\s*\u0060\u0060\u0060$/, "");
+  const first = raw.indexOf("{"), last = raw.lastIndexOf("}");
+  return first >= 0 && last > first ? raw.slice(first, last + 1) : raw;
+}
+
+function directPrompt(body) {
+  return [
+    "Você é um especialista do conselho de IA que evolui o Isaac.",
+    "Você NÃO é o árbitro final. Seu trabalho é contribuir de forma concreta para o agente e fase abaixo.",
+    "Não invente fatos, testes, pesquisas, ferramentas, resultados ou alterações.",
+    "Reaja ao contexto recebido e acrescente algo novo: evidência interpretada, hipótese, alternativa, crítica, risco, teste, correção ou conclusão.",
+    "Separe fato de hipótese. Se faltar dado, diga exatamente qual.",
+    "Não exponha cadeia de pensamento privada. Fale apenas em justificativas operacionais resumidas.",
+    "O laboratório não executa alterações automaticamente.",
+    "Responda em português do Brasil.",
+    "PAPEL: " + String(body.role || "especialista"),
+    "FASE: " + String(body.phase || "deliberacao"),
+    "CONTEXTO: " + JSON.stringify({
+      mission: body.mission || "",
+      state: body.state || {},
+      conversation: Array.isArray(body.conversation) ? body.conversation.slice(-30) : []
+    }),
+    "Retorne SOMENTE JSON válido com exatamente os campos do schema de saída."
+  ].join("\n");
+}
+
+async function callOpenAICompatible(provider, body) {
+  const key = provider === "openai" ? process.env.OPENAI_API_KEY :
+    provider === "groq" ? process.env.GROQ_API_KEY : process.env.OPENROUTER_API_KEY;
+  const base = provider === "openai" ? "https://api.openai.com/v1/chat/completions" :
+    provider === "groq" ? "https://api.groq.com/openai/v1/chat/completions" :
+    "https://openrouter.ai/api/v1/chat/completions";
+  if (!key) throw new Error(provider.toUpperCase() + "_API_KEY não configurada.");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const payload = {
+      model: PROVIDER_MODELS[provider],
+      messages: [
+        { role: "system", content: directPrompt(body) },
+        { role: "user", content: "Produza a contribuição estruturada para esta passagem." }
+      ],
+      temperature: 0.25,
+      max_tokens: 2200,
+      response_format: { type: "json_object" }
+    };
+    const headers = { "Content-Type": "application/json", "Authorization": "Bearer " + key };
+    if (provider === "openrouter") {
+      headers["HTTP-Referer"] = SITE_URL;
+      headers["X-Title"] = "Isaac Pensamentos · Conselho PRIMORIS";
+    }
+    const r = await fetch(base, { method: "POST", headers, signal: controller.signal, body: JSON.stringify(payload) });
+    const raw = await r.text();
+    let data = {};
+    try { data = JSON.parse(raw); } catch {}
+    if (!r.ok) throw new Error(data?.error?.message || provider + " HTTP " + r.status);
+    const text = data?.choices?.[0]?.message?.content || "";
+    if (!text) throw new Error(provider + " não retornou conteúdo.");
+    let result;
+    try { result = JSON.parse(extractJsonText(text)); }
+    catch { throw new Error(provider + " não retornou JSON válido."); }
+    return { ok: true, result, provider: provider === "openai" ? "OpenAI" : provider === "groq" ? "Groq" : "OpenRouter", model: data?.model || PROVIDER_MODELS[provider], usage: data?.usage || null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callGemini(body) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error("GEMINI_API_KEY não configurada.");
+  const model = PROVIDER_MODELS.gemini;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(key);
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: directPrompt(body) }] },
+        contents: [{ role: "user", parts: [{ text: "Produza a contribuição estruturada para esta passagem." }] }],
+        generationConfig: { temperature: 0.25, maxOutputTokens: 2200, responseMimeType: "application/json" }
+      })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data?.error?.message || "Gemini HTTP " + r.status);
+    const text = (data?.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("").trim();
+    if (!text) throw new Error("Gemini não retornou conteúdo.");
+    let result;
+    try { result = JSON.parse(extractJsonText(text)); }
+    catch { throw new Error("Gemini não retornou JSON válido."); }
+    return { ok: true, result, provider: "Gemini", model, usage: data?.usageMetadata || null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callCloudflare(body) {
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const key = process.env.CLOUDFLARE_API_TOKEN;
+  if (!account || !key) throw new Error("CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN não configurados.");
+  const model = PROVIDER_MODELS.cloudflare;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const url = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(account) + "/ai/v1/chat/completions";
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: directPrompt(body) },
+          { role: "user", content: "Produza a contribuição estruturada para esta passagem." }
+        ],
+        temperature: 0.25,
+        max_tokens: 2200,
+        response_format: { type: "json_object" }
+      })
+    });
+    const raw = await r.text();
+    let data = {};
+    try { data = JSON.parse(raw); } catch {}
+    if (!r.ok) throw new Error(data?.errors?.map?.(x => x?.message).filter(Boolean).join(" · ") || data?.error?.message || "Cloudflare HTTP " + r.status);
+    const text = data?.choices?.[0]?.message?.content || "";
+    if (!text) throw new Error("Cloudflare não retornou conteúdo.");
+    let result;
+    try { result = JSON.parse(extractJsonText(text)); }
+    catch { throw new Error("Cloudflare não retornou JSON válido."); }
+    return { ok: true, result, provider: "Cloudflare AI", model, usage: data?.usage || null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callCouncilProvider(body) {
+  const preferred = providerForRole(body.role);
+  const order = [preferred, ...(preferred === "openrouter" ? [] : ["openrouter"])]
+    .filter((x, i, a) => a.indexOf(x) === i);
+  const errors = [];
+  for (const provider of order) {
+    if (!providerConfigured(provider)) {
+      errors.push(provider + " não configurado");
+      continue;
+    }
+    try {
+      const r = provider === "gemini" ? await callGemini(body) :
+        provider === "cloudflare" ? await callCloudflare(body) :
+        await callOpenAICompatible(provider, body);
+      return { ...r, preferredProvider: preferred, providerChain: order };
+    } catch (e) {
+      errors.push(provider + ": " + String(e.message || e));
+    }
+  }
+  throw new Error("Nenhum provedor disponível para " + String(body.role || "agente") + ". " + errors.join(" | "));
+}
+
 async function callOpenRouter(body) {
   if (!OPENROUTER_API_KEY) {
     throw new Error("OPENROUTER_API_KEY não configurada no Render.");
@@ -300,13 +504,20 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       service: "Isaac Autonomous Core",
       status: "online",
-      provider: "OpenRouter",
+      provider: "Conselho PRIMORIS",
       model: MODEL,
-      sovereignty: "OpenRouter deliberativo central",
+      sovereignty: "OpenRouter como árbitro + especialistas Gemini/Groq/OpenAI/Cloudflare",
       maxReasoning: true,
       autoRouterCostTier: "max",
       structuredOutputs: true,
       keyConfigured: Boolean(OPENROUTER_API_KEY),
+      council: {
+        orchestrator: providerConfigured("openrouter"),
+        gemini: providerConfigured("gemini"),
+        groq: providerConfigured("groq"),
+        openai: providerConfigured("openai"),
+        cloudflare: providerConfigured("cloudflare")
+      },
       observerUrl: "/autonomous/",
       isaacObserver: ISAAC_OBSERVER_URL,
       isaacObserverKeyConfigured: Boolean(ISAAC_OBSERVER_API_KEY),
@@ -329,7 +540,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "POST" && req.url === "/api/ai") {
     try {
       const body = await readBody(req);
-      const result = await callOpenRouter(body);
+      const result = await callCouncilProvider(body);
       return send(res, 200, result);
     } catch (error) {
       return send(res, 502, {
@@ -350,6 +561,12 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log("Isaac Autonomous Core rodando na porta " + PORT);
-  console.log("OpenRouter configurado: " + Boolean(OPENROUTER_API_KEY));
-  console.log("Modo soberano: Auto Router cost_tier=max + reasoning=high + JSON Schema.");
+  console.log("Conselho PRIMORIS: " + JSON.stringify({
+    openrouter: providerConfigured("openrouter"),
+    gemini: providerConfigured("gemini"),
+    groq: providerConfigured("groq"),
+    openai: providerConfigured("openai"),
+    cloudflare: providerConfigured("cloudflare")
+  }));
+  console.log("Modo: especialistas por função + OpenRouter como árbitro.");
 });
