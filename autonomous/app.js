@@ -1,4 +1,7 @@
+import { askAI } from "./ai-engine.js";
+
 const AGENTS=[
+ {id:"orchestrator",name:"ORQUESTRADOR IA",role:"IA geral que integra contexto, ideias, críticas, plano e decisão",color:"IA"},
  {id:"observer",name:"OBSERVADOR",role:"lê o estado e detecta mudanças",color:"OBSERVAR"},
  {id:"explorer",name:"EXPLORADOR",role:"gera possibilidades e hipóteses",color:"IDEIAS"},
  {id:"researcher",name:"PESQUISADOR",role:"separa fatos de hipóteses e evidências",color:"PESQUISA"},
@@ -164,6 +167,8 @@ function update(){
    ["Última ação",state.lastAction],
    ["Decisão",state.decision||"ainda não decidida"],
    ["Memória acumulada",String(state.memories)],
+   ["IA geral",state.ai.last],
+   ["Confiança da IA",state.ai.confidence?String(state.ai.confidence)+"/100":"não disponível"],
    ["Regra ativa","observar → propor → pesquisar → construir → criticar → confrontar → proteger → decidir → agir → verificar → aprender"]
  ].map(x=>`<div class="stateRow"><label>${escapeHtml(x[0])}</label><div>${escapeHtml(x[1])}</div></div>`).join("");
 }
@@ -200,6 +205,44 @@ function score(idea){
 function choose(){
  const sorted=[...state.ideas].sort((a,b)=>b.score-a.score);
  return sorted[0];
+}
+
+async function runGeneralAI(bestContext){
+ const result=await askAI({
+   mission:state.mission,
+   state:{
+     environment:state.environment,
+     ideas:state.ideas,
+     decision:state.decision,
+     lastAction:state.lastAction,
+     metrics:{debates:state.debates,actions:state.actions,verified:state.verified,memories:state.memories}
+   },
+   conversation:state.conversation,
+   role:"ORQUESTRADOR IA"
+ });
+ if(!result.ok){
+   state.ai.enabled=false;
+   state.ai.last="modo local: "+result.reason;
+   return null;
+ }
+ const d=result.data||{};
+ state.ai.enabled=true;
+ state.ai.confidence=Math.max(0,Math.min(100,Number(d.confianca)||0));
+ state.ai.last=d.decisao||"decisão recebida da IA";
+ const ideias=Array.isArray(d.ideias)?d.ideias.filter(Boolean).slice(0,6):[];
+ const evid=Array.isArray(d.evidencias)?d.evidencias.filter(Boolean).slice(0,6):[];
+ const riscos=Array.isArray(d.riscos)?d.riscos.filter(Boolean).slice(0,6):[];
+ if(ideias.length){
+   ideias.forEach((text,i)=>state.ideas.push({id:"ia-"+Date.now()+"-"+i,text:String(text),score:Math.max(0,Math.min(100,60+(state.ai.confidence||0)/4))}));
+   state.ideas=state.ideas.slice(-30);
+ }
+ if(evid.length)state.environment.evidencias=[...state.environment.evidencias,...evid].slice(-12);
+ await reply("orchestrator","strategist",
+   "A IA geral analisou o estado. Decisão resumida: "+(d.decisao||"sem decisão")+
+   ". Riscos: "+(riscos.join(" | ")||"nenhum informado")+
+   ". Critério: "+(d.criterio_verificacao||"verificar o resultado antes de declarar sucesso."),
+   "saída estruturada da IA");
+ return d;
 }
 
 async function cycle(){
@@ -265,7 +308,12 @@ async function cycle(){
 
  state.debates++;
  state.ideas.sort((a,b)=>b.score-a.score);
- const best=choose();
+ if(state.ai.enabled && state.ideas.length){
+    state.ideas.forEach(i=>{
+      if(i.id.startsWith("ia-")) i.score=Math.min(100,i.score+8);
+    });
+  }
+  const best=choose();
 
  showDebate([
    {agent:"EXPLORADOR",text:"A proposta mais promissora é: "+best.text,selected:true},
