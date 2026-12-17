@@ -114,6 +114,14 @@ function readBody(req) {
   });
 }
 
+function sanitizeObserverText(value){
+ return String(value??"")
+  .replace(/(?:api[_ -]?key|authorization|bearer|token|secret|password|senha)\s*[:=]\s*[^\s,;]+/gi,"$1=[REDACTED]")
+  .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g,"[CPF REDACTED]")
+  .replace(/\b\d{11}\b/g,"[NÚMERO SENSÍVEL REDACTED]")
+  .replace(/\s+/g," ").trim().slice(0,700);
+}
+
 async function fetchIsaacObservation(limit=80){
   const headers={"Accept":"application/json"};
   if(ISAAC_OBSERVER_API_KEY)headers["x-api-key"]=ISAAC_OBSERVER_API_KEY;
@@ -127,10 +135,10 @@ async function fetchIsaacObservation(limit=80){
     const monitor=await monitorRes.json().catch(()=>({}));
     const conversation=await conversationRes.json().catch(()=>({}));
     if(!monitorRes.ok && !conversationRes.ok)throw new Error("Isaac respondeu com erro HTTP.");
-    const logs=Array.isArray(monitor.logs)?monitor.logs.slice(-limit):[];
-    const telemetry=Array.isArray(monitor.telemetry)?monitor.telemetry.slice(-limit):[];
-    const learning=Array.isArray(monitor.learning)?monitor.learning.slice(-100):[];
-    const messages=Array.isArray(conversation.messages)?conversation.messages.slice(-100):[];
+    const logs=(Array.isArray(monitor.logs)?monitor.logs:[]).slice(-limit).map(x=>({...x,message:sanitizeObserverText(typeof x.message==="string"?x.message:JSON.stringify(x.message||x.data||""))}));
+    const telemetry=(Array.isArray(monitor.telemetry)?monitor.telemetry:[]).slice(-limit).map(x=>({...x,detail:sanitizeObserverText(x.detail||x.message||JSON.stringify(x))}));
+    const learning=(Array.isArray(monitor.learning)?monitor.learning:[]).slice(-100).map(x=>({...x,content:sanitizeObserverText(x.content||x.text||"")}));
+    const messages=(Array.isArray(conversation.messages)?conversation.messages:[]).slice(-100).map(x=>({...x,content:sanitizeObserverText(x.content||x.message||x.text||"")}));
     const system=monitor.system||{};
     const memory=monitor.memory||{};
     const summary=[];
@@ -138,12 +146,12 @@ async function fetchIsaacObservation(limit=80){
     add("CONVERSA",messages.length+" mensagens recentes observadas");
     for(const x of messages.slice(-12)){
       const role=String(x.role||x.from||"").toUpperCase();
-      const content=String(x.content||x.message||x.text||"").replace(/\s+/g," ").trim();
+      const content=sanitizeObserverText(x.content||x.message||x.text||"");
       if(content)add(role==="USER"?"USUÁRIO":"ISAAC",content);
     }
     for(const x of logs.slice(-18)){
       const kind=String(x.kind||x.agent||"LOG");
-      const payload=typeof x.message==="string"?x.message:JSON.stringify(x.message||x.data||"");
+      const payload=sanitizeObserverText(typeof x.message==="string"?x.message:JSON.stringify(x.message||x.data||""));
       if(payload)add(kind,payload,x.time);
     }
     if(system.voice!==undefined)add("VOZ",system.voice?"ElevenLabs/TTS configurado":"TTS não configurado");
