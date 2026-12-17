@@ -30,7 +30,8 @@ function serveStatic(req, res) {
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname); }
   catch { return false; }
-  if (pathname === "/" || pathname === "/autonomous" || pathname === "/autonomous/") pathname = "/index.html";
+  if (pathname === "/") pathname = "/pedido.html";
+  else if (pathname === "/autonomous" || pathname === "/autonomous/") pathname = "/index.html";
   else if (pathname.startsWith("/autonomous/")) pathname = pathname.slice("/autonomous".length);
   else return false;
   const safe = path.normalize(pathname);
