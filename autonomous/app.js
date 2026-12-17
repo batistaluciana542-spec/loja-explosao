@@ -108,15 +108,14 @@ function snapshot(){
 }
 
 function persist(){
+ const data=snapshot();
  try{
-  const data=snapshot();
-  const raw=JSON.stringify(data);
-  localStorage.setItem(PERSIST_KEY,raw);
-  clearTimeout(durableWriteTimer);
-  durableWriteTimer=setTimeout(()=>saveDurable(data),80);
+  localStorage.setItem(PERSIST_KEY,JSON.stringify(data));
  }catch(e){
-  try{console.warn("Persistência local indisponível",e)}catch(_){}
+  try{console.warn("LocalStorage cheio ou indisponível; mantendo IndexedDB",e)}catch(_){}
  }
+ clearTimeout(durableWriteTimer);
+ durableWriteTimer=setTimeout(()=>saveDurable(data),80);
 }
 
 function openMemoryDB(){
