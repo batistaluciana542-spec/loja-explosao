@@ -40,14 +40,14 @@ const state={
  dryRun:true,
  cancelRequested:false,
  cycle:0,
- mission:"Descobrir e executar a próxima melhoria útil, verificável e segura.",
+ mission:"Analisar continuamente o Isaac e descobrir melhorias, ideias, testes, correções e oportunidades de evolução úteis, verificáveis e seguras.",
  environment:{
-   prioridade:"encontrar ganho concreto",
+   prioridade:"encontrar a próxima melhoria concreta para o Isaac",
    energia:"normal",
    pendencias:[],
-   contexto:"laboratório autônomo",
+   contexto:"laboratório autônomo de evolução do Isaac",
    evidencias:[],
-   objetivo:"melhorar sem inventar trabalho"
+   objetivo:"propor melhorias sem inventar fatos, testes ou implementação"
  },
  ideas:[],
 internal:[],
@@ -180,6 +180,10 @@ function applySnapshot(x){
  if(x.controls)state.controls={...state.controls,...x.controls};
  if(x.session)state.session={...state.session,...x.session};
  if(x.connectors)state.connectors={...state.connectors,...x.connectors};
+ state.mission="Analisar continuamente o Isaac e descobrir melhorias, ideias, testes, correções e oportunidades de evolução úteis, verificáveis e seguras.";
+ state.environment.prioridade="encontrar a próxima melhoria concreta para o Isaac";
+ state.environment.contexto="laboratório autônomo de evolução do Isaac";
+ state.environment.objetivo="propor melhorias sem inventar fatos, testes ou implementação";
  if(Array.isArray(x.history)){
   state.history=x.history.slice(-2000);
   state.history.slice(-100).forEach(e=>{
@@ -462,16 +466,16 @@ async function cycle(){
  if(prior.length)log("MEMÓRIA","Contexto relevante recuperado: "+prior.map(x=>x.content).join(" | "),"memória ativa");
  const observation=await realAgentCall({
   role:"OBSERVADOR + PESQUISADOR",
-  phase:"OBSERVAÇÃO",
+  phase:"OBSERVAÇÃO DO ISAAC",
   fromId:"observer",
-  instruction:"Observe o estado. Separe fatos disponíveis, hipóteses e lacunas. Encontre prioridades. Não decida ainda. Entregue informação ao ORQUESTRADOR IA."
+  instruction:"Observe o estado do projeto Isaac e procure pontos de melhoria. Separe fatos disponíveis, hipóteses e lacunas. Identifique comportamentos que poderiam ser melhores. Não execute nada."
  });
 
  await realAgentCall({
   role:"EXPLORADOR + CONSTRUTOR",
-  phase:"GERAÇÃO DE ALTERNATIVAS",
+  phase:"GERAÇÃO DE MELHORIAS",
   fromId:"explorer",
-  instruction:"A partir da observação, gere alternativas concretas. Transforme as melhores ideias em passos pequenos. Não execute nada."
+  instruction:"A partir da observação, gere ideias concretas para melhorar o Isaac. Priorize melhorias pequenas, úteis, testáveis e reversíveis. Não execute nada."
  });
 
  showDebate([
@@ -484,9 +488,9 @@ async function cycle(){
 
  const challenge=await realAgentCall({
   role:"CRÍTICO + RED TEAM + GUARDIÃO",
-  phase:"CONTRAPROVA",
+  phase:"CONTRAPROVA DA MELHORIA",
   fromId:"critic",
-  instruction:"Ataque as alternativas. Procure premissas falsas, riscos, custos, falhas e formas de verificar. Tente destruir a opção favorita. Depois indique quais limites precisam ser respeitados. Você pode recomendar não agir."
+  instruction:"Ataque as ideias de melhoria do Isaac. Procure premissas falsas, riscos, custos, efeitos colaterais e formas de testar. Tente destruir a opção favorita e proponha uma versão melhor quando possível. Não execute alterações."
  });
 
  showDebate([
@@ -497,8 +501,8 @@ async function cycle(){
 
  state.debates++;
 
- const facts=silentResearch(state.agenda);
- log("PESQUISADOR","Pesquisa silenciosa: "+facts.join(" | "),"3 fatos confirmados antes do debate");
+ const facts=["estado e histórico do laboratório disponíveis","nenhuma alteração externa deve ser considerada concluída sem verificação","melhorias propostas devem gerar teste observável"];
+ log("PESQUISADOR","Base de avaliação: "+facts.join(" | "),"critérios para evolução do Isaac");
  const decision=await realAgentCall({
   role:"ORQUESTRADOR IA / SOBERANO",
   phase:"DECISÃO",
@@ -507,32 +511,23 @@ async function cycle(){
  });
 
  const chosenAction=String(decision?.acao||"observar e aguardar evidência melhor");
- const proposedEvent=decision?.evento||decision?.compromisso||null;
- if(proposedEvent){
-  const verdict=judgeProposal({proposal:{...proposedEvent,text:chosenAction,estimatedMinutes:proposedEvent.estimatedMinutes||60},events:state.agenda});
-  audit({kind:"agenda_veto",cycle:state.cycle,score:verdict.score,approved:verdict.approved,errors:verdict.errors});
-  if(!verdict.approved){
-   setAgentState("orchestrator","REJEITADO · REFAZENDO");
-   talk("orchestrator","builder","PROPOSTA REJEITADA. Refazer antes de apresentar ao usuário: "+verdict.errors.join(" | "),"VETO SOBERANO");
-   state.decision="refazer proposta de agenda";
-  } else {
-   setAgentState("orchestrator","APROVADO");
-   const pb=planB(proposedEvent,state.agenda);
-   state.agenda.push({...proposedEvent,id:proposedEvent.id||"agenda-"+Date.now(),planB:pb});
-   rememberPreference("approved",proposedEvent.title||"compromisso aprovado");
-   talk("orchestrator","executor","Compromisso aprovado pelo Juiz ("+verdict.score+"/10). Plano B: "+(pb.start||pb.reason),"AGENDA APROVADA");
-  }
+ const improvementIdea=String(decision?.decisao||decision?.acao||"nenhuma melhoria aprovada");
+ const improvementScore=Math.max(0,Math.min(100,Number(decision?.confianca)||0));
+ if(improvementIdea && !/não agir|aguardar|observar|sem ação/i.test(improvementIdea)){
+  state.ideas.push({id:"improvement-"+Date.now(),text:improvementIdea,score:improvementScore,source:"ORQUESTRADOR IA",cycle:state.cycle});
+  state.ideas=state.ideas.slice(-500);
+  talk("orchestrator","builder","MELHORIA CANDIDATA: "+improvementIdea,"EVOLUÇÃO DO ISAAC · candidata a implementação");
  }
  const actionSecurity=securityGate(chosenAction,{readOnly:state.dryRun,approved:false});
  const gate=orchestrator.approveAction({action:chosenAction,data:{mission:state.mission}});
- const finalGate={allowed:gate.allowed&&actionSecurity.allowed,verdict:(gate.allowed&&actionSecurity.allowed)?"APROVADO":"BLOQUEADO",reason:actionSecurity.allowed?gate.reason:actionSecurity.reason};
+ const finalGate={allowed:false,verdict:"BLOQUEADO",reason:"O laboratório de Pensamentos não altera o Isaac automaticamente; apenas propõe e verifica melhorias."};
  audit({kind:"sovereign_gate",cycle:state.cycle,action:chosenAction,verdict:finalGate.verdict,reason:finalGate.reason});
- const approvalRequired=requiresHumanApproval(chosenAction)||!finalGate.allowed;
+ const approvalRequired=true;
  if(approvalRequired){
-  talk("orchestrator","guardian","A ação exige aprovação humana. Execução bloqueada até autorização.","BLOQUEIO SOBERANO");
+  talk("orchestrator","guardian","A proposta fica somente como melhoria candidata. Nenhuma alteração será aplicada ao Isaac automaticamente.","LABORATÓRIO DE IDEIAS");
   audit({kind:"blocked_action",cycle:state.cycle,action:chosenAction,reason:"aprovação humana necessária"});
  }
- const chosenDecision=String(decision?.decisao||"não agir até existir ganho verificável");
+ const chosenDecision=String(decision?.decisao||"manter a melhoria como candidata até existir teste verificável");
  state.decision=chosenDecision;
 
  showDebate([
@@ -636,16 +631,17 @@ let continuousDialogueRunning=false;
 let continuousTurn=0;
 
 const CONTINUOUS_AGENTS=[
-  ["observer","explorer","OBSERVAÇÃO","O que mudou no estado desde a última fala? Separe fato de suposição e passe a questão ao próximo agente."],
-  ["explorer","researcher","EXPLORAÇÃO","Pegue a última observação e proponha uma alternativa concreta, pequena e verificável. Não execute nada."],
-  ["researcher","critic","PESQUISA","Examine as evidências disponíveis, aponte lacunas e diga o que ainda não pode ser afirmado."],
-  ["critic","redteam","CRÍTICA","Tente encontrar uma falha na proposta mais recente. Procure premissas frágeis e um contraexemplo."],
-  ["redteam","guardian","RED TEAM","Tente quebrar a alternativa atual. Se encontrar risco, explique-o e proponha uma forma mais segura."],
-  ["guardian","strategist","GUARDA","Verifique limites, autorização, reversibilidade e risco. Diga qual caminho permanece permitido."],
-  ["strategist","builder","ESTRATÉGIA","Compare as alternativas e escolha a mais útil para a missão, sem declarar execução."],
-  ["builder","verifier","PLANO","Transforme a decisão em um passo pequeno e defina como ele poderia ser verificado."],
-  ["verifier","memory","VERIFICAÇÃO","Diga exatamente o que precisaria ser observado para considerar o plano confirmado ou rejeitado."],
-  ["memory","orchestrator","MEMÓRIA","Resuma o aprendizado acumulado e o ponto que o próximo ciclo deve reconsiderar."]
+  ["observer","explorer","OBSERVAÇÃO","Observe o Isaac e identifique um comportamento, lacuna ou oportunidade que mereça melhoria. Separe fato de hipótese."],
+  ["explorer","researcher","IDEIA","Transforme a observação em uma ideia concreta de melhoria para o Isaac. Não execute."],
+  ["researcher","critic","PESQUISA","Avalie o que sustenta a ideia, o que ainda precisa ser pesquisado e como criar um teste verificável."],
+  ["critic","redteam","CRÍTICA","Tente derrubar a melhoria proposta. Encontre premissas frágeis, custos, regressões e contraexemplos."],
+  ["redteam","guardian","RED TEAM","Procure um cenário em que a melhoria cause dano ou piore outra função. Proponha uma proteção."],
+  ["guardian","strategist","GUARDA","Verifique segurança, reversibilidade, autorização e impacto antes de recomendar qualquer alteração no Isaac."],
+  ["strategist","builder","ESTRATÉGIA","Compare as melhorias e escolha a que oferece maior ganho para o Isaac com menor risco e esforço."],
+  ["builder","verifier","PROJETO","Converta a melhoria escolhida em uma proposta técnica pequena, clara e testável. Não altere o código."],
+  ["verifier","memory","VERIFICAÇÃO","Defina exatamente o teste que provaria ou rejeitaria a melhoria e quais sinais indicariam regressão."],
+  ["memory","orchestrator","MEMÓRIA","Consolide a melhoria candidata, evidências, riscos, teste e lacunas para o próximo ciclo."],
+  ["orchestrator","observer","SÍNTESE","Selecione a próxima pergunta sobre o Isaac e reinicie a investigação com o aprendizado acumulado."]
 ];
 
 function localContinuousTurn(fromId,toId,phase,instruction){
@@ -658,16 +654,17 @@ function localContinuousTurn(fromId,toId,phase,instruction){
     state
   });
   const templates={
-    observer:"Estou separando o estado observado do que ainda é hipótese. O próximo ponto a investigar é: "+(state.environment.evidencias.slice(-1)[0]||"nenhuma evidência nova."),
-    explorer:"Tenho uma alternativa pequena para testar: dividir o problema em uma etapa observável antes de qualquer ação.",
-    researcher:"A evidência disponível ainda não fecha todas as lacunas. Vou manter fato, hipótese e desconhecido separados.",
-    critic:"A proposta ainda pode falhar se uma premissa estiver errada. Vou atacar justamente essa premissa antes de recomendar avanço.",
-    redteam:"Vou tentar encontrar o cenário em que a alternativa parece boa, mas produz um resultado ruim. Se existir, ela precisa ser reformulada.",
-    guardian:"O caminho seguro é manter tudo reversível e não executar nada que dependa de autorização ausente.",
-    strategist:"Entre as alternativas atuais, a prioridade deve ser a que produz aprendizado verificável com menor risco.",
-    builder:"O próximo passo deve ser pequeno, isolado e fácil de verificar. Nada de transformar uma ideia em quinze ações de uma vez.",
-    verifier:"Sem um critério observável, não existe sucesso. Primeiro definimos o que provaria que a decisão funcionou.",
-    memory:"Vou preservar a decisão, as dúvidas e as falhas como contexto para o próximo ciclo."
+    observer:"Estou procurando no Isaac um comportamento que pode ser melhorado e separando evidência de hipótese.",
+    explorer:"Encontrei uma possível melhoria para o Isaac. Agora ela precisa ser concreta, pequena e testável.",
+    researcher:"Vou verificar quais fatos sustentam a ideia e quais dados ainda faltam antes de tratá-la como recomendação.",
+    critic:"Vou atacar a melhoria favorita e procurar uma regressão que faça o Isaac piorar em outra área.",
+    redteam:"Vou tentar quebrar a proposta com um contraexemplo antes que alguém pense em implementá-la.",
+    guardian:"A melhoria precisa ser segura, reversível e autorizada. Nenhuma alteração será aplicada automaticamente.",
+    strategist:"Vou priorizar a melhoria que oferece maior ganho ao Isaac com risco e complexidade controlados.",
+    builder:"Vou transformar a ideia em uma proposta técnica pequena, sem modificar o código do Isaac.",
+    verifier:"Vou definir o teste que provaria a melhoria e também o sinal que denunciaria uma regressão.",
+    memory:"Vou guardar a ideia, as evidências, os riscos e o teste para que o próximo ciclo não recomece do zero.",
+    orchestrator:"Vou consolidar a melhor melhoria candidata e escolher a próxima pergunta sobre o Isaac."
   };
   return {...d,fala:templates[fromId]||d.fala};
 }
