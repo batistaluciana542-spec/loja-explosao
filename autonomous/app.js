@@ -28,13 +28,24 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const name=id=>AGENTS.find(a=>a.id===id)?.name||id;
 function persist(){try{localStorage.setItem("isaac-autonomous-state",JSON.stringify({...state,history:state.history.slice(-160),conversation:state.conversation.slice(-100),ideas:state.ideas.slice(-30)}))}catch{}}
+function renderConversation(){
+ const box=$("conversation"); if(!box)return;
+ box.innerHTML=state.conversation.slice(-80).map(x=>`<div class="chatLine"><div class="chatHead"><b>${esc(name(x.from))}</b><span>→</span><b>${esc(name(x.to||"NÚCLEO"))}</b><time>${new Date(x.time).toLocaleTimeString("pt-BR")}</time></div><div class="chatText">${esc(x.message)}</div></div>`).join("");
+ box.scrollTop=box.scrollHeight;
+}
 function log(agent,message,meta=""){const d=document.createElement("div");d.className="event";d.innerHTML=`<time>${new Date().toLocaleTimeString("pt-BR")}</time><div><div class="who">${esc(agent)}</div><div class="msg">${esc(message)}</div>${meta?`<div class="meta">${esc(meta)}</div>`:""}</div>`;activity.appendChild(d);while(activity.children.length>220)activity.firstChild.remove();activity.scrollTop=activity.scrollHeight;$("activityCount").textContent=activity.children.length+" eventos";state.history.push({time:Date.now(),agent,message,meta});state.history=state.history.slice(-160);persist()}
 function talk(from,to,message,meta=""){state.conversation.push({time:Date.now(),from,to,message});state.conversation=state.conversation.slice(-100);log(name(from),to?`Para ${name(to)}: ${message}`:message,meta)}
 function update(){ $("cycle").textContent="CICLO "+state.cycle;$("metricIdeas").textContent=state.ideas.length;$("metricDebates").textContent=state.debates;$("metricActions").textContent=state.actions;$("metricVerified").textContent=state.verified;$("metricMemory").textContent=state.memories;$("missionTitle").textContent=state.mission;$("missionSub").textContent=state.lastAction==="nenhuma"?"O conselho está observando antes de decidir.":"Último movimento: "+state.lastAction;$("state").innerHTML=[["Missão",state.mission],["Prioridade",state.environment.prioridade],["Contexto",state.environment.contexto],["Pendências",state.environment.pendencias.join(", ")||"nenhuma conhecida"],["Evidências",state.environment.evidencias.join(" · ")||"nenhuma coletada"],["Última ação",state.lastAction],["Decisão",state.decision||"ainda não decidida"],["Memória acumulada",String(state.memories)],["IA geral",state.ai.last],["Modelo",state.ai.model||"não conectado"],["Confiança da IA",state.ai.confidence?state.ai.confidence+"/100":"não disponível"],["Regra","observar → propor → criticar → proteger → decidir → agir → verificar → aprender"]].map(x=>`<div class="stateRow"><label>${esc(x[0])}</label><div>${esc(x[1])}</div></div>`).join("")}
 function showDebate(cards,status){debateBox.innerHTML=cards.map(x=>`<div class="debateCard ${x.selected?"selected":""}"><b>${esc(x.agent)}</b><p>${esc(x.text)}</p>${x.reply?`<small>↳ ${esc(x.reply)}</small>`:""}</div>`).join("");$("debateStatus").textContent=status}
 function setActive(ids){AGENTS.forEach(a=>{agentEl[a.id].classList.toggle("active",ids.includes(a.id));agentEl[a.id].querySelector(".state").textContent=ids.includes(a.id)?"FALANDO":"AGUARDANDO"})}
 function idle(){setActive([])}
-async function msg(from,to,text,meta=""){setActive([from]);talk(from,to,text,meta);await sleep(70)}
+function renderConversation(){
+ const box=$("conversation");
+ if(!box)return;
+ box.innerHTML=state.conversation.slice(-80).map(x=>`<div class="chatLine"><div class="chatHead"><b>${esc(name(x.from))}</b><span>→</span><b>${esc(name(x.to||"NÚCLEO"))}</b><time>${new Date(x.time).toLocaleTimeString("pt-BR")}</time></div><div class="chatText">${esc(x.message)}</div></div>`).join("");
+ box.scrollTop=box.scrollHeight;
+}
+async function msg(from,to,text,meta=""){setActive([from]);talk(from,to,text,meta);renderConversation();await sleep(70)}
 function ideas(){return[{id:"mapear",text:"Mapear o estado atual e encontrar uma melhoria concreta."},{id:"pequeno",text:"Quebrar o objetivo em uma ação pequena e verificável."},{id:"bloqueio",text:"Encontrar a pendência que mais bloqueia o próximo passo."},{id:"hipotese",text:"Testar uma hipótese de melhoria reversível."},{id:"observar",text:"Continuar observando quando não houver ganho claro."}]}
 function score(i){let s=50;if(/verific|pequena|bloqueia/.test(i.text))s+=18;if(/reversível/.test(i.text))s+=8;if(/observar/.test(i.text))s+=5;return Math.min(100,s+Math.floor(Math.random()*8))}
 function choose(){return [...state.ideas].sort((a,b)=>b.score-a.score)[0]}
@@ -88,7 +99,7 @@ async function cycle(){
    state.lastAction="observação contínua";state.decision="não agir por falta de ganho claro";state.memories++;
    await msg("memory","verifier","Lição registrada: ausência de ganho mensurável justifica esperar.","aprendizado");
  }else{
-   await msg("executor","verifier,"Executando passo seguro e simulado.","ação reversível");state.actions++;state.lastAction=best.text;state.decision="executar passo pequeno e verificável";
+   await msg("executor","verifier","Executando passo seguro e simulado.","ação reversível");state.actions++;state.lastAction=best.text;state.decision="executar passo pequeno e verificável";
    await sleep(120);const passed=Math.random()>.08;
    if(passed){state.verified++;await msg("verifier","memory","Resultado confirmado pelo critério definido.","verificação aprovada");state.memories++}
    else{await msg("verifier","critic","Falha detectada. Não vou declarar sucesso.","verificação reprovada");await msg("memory","critic","Falha preservada para impedir repetição automática.","memória de erro");state.memories++;state.lastAction="falha detectada e enviada para revisão";state.decision="replanejar após falha"}
@@ -98,4 +109,4 @@ async function cycle(){
 
 function restore(){try{const x=JSON.parse(localStorage.getItem("isaac-autonomous-state")||"null");if(!x)return;for(const k of ["cycle","debates","actions","verified","memories"])state[k]=Number(x[k])||0;state.lastAction=x.lastAction||"nenhuma";state.decision=x.decision||null;if(Array.isArray(x.history))x.history.slice(-70).forEach(e=>log(e.agent,e.message,e.meta||"recuperado"));if(Array.isArray(x.conversation))state.conversation=x.conversation.slice(-100);if(x.ai)state.ai={...state.ai,...x.ai}}catch{}}
 async function boot(){log("NÚCLEO","Conselho multiagente ativo: agentes trabalham em paralelo quando não dependem uns dos outros.","núcleo acelerado");await sleep(300);while(true){try{await cycle()}catch(e){log("NÚCLEO","Falha controlada: "+e.message,"recuperação");state.lastAction="recuperação após falha"}await sleep(700)}}
-restore();update();boot();
+restore();renderConversation();update();boot();
