@@ -1,3 +1,9 @@
+import { audit } from "./audit-log.js";
+import { makeMessage } from "./message-bus.js";
+import { sovereignMemory, agentTemporaryMemory } from "./sovereign-memory.js";
+import { scoreAgent, isDisabled } from "./agent-reputation.js";
+import { classifyPriority, containsSensitiveData, requiresHumanApproval } from "./sovereign-policy.js";
+import { chooseMode } from "./decision-router.js";
 import { askAI } from "./ai-engine.js";
 
 const AGENTS=[
@@ -100,7 +106,10 @@ function log(agent,message,meta=""){
 }
 
 function talk(from,to,message,meta=""){
- state.conversation.push({time:Date.now(),from,to,message});
+ const busMessage=makeMessage({from,to,type:"PEDIDO",objective:state.mission,content:message,priority:classifyPriority(message),cycle:state.cycle});
+ state.conversation.push({...busMessage,time:Date.now(),from,to,message});
+ audit({kind:"message",cycle:state.cycle,from,to,type:busMessage.type,priority:busMessage.priority,message});
+ agentTemporaryMemory.add({cycle:state.cycle,from,to,message});
  state.conversation=state.conversation.slice(-160);
  log(name(from),to?"Para "+name(to)+": "+message:message,meta);
  renderConversation();
@@ -212,6 +221,8 @@ async function realAgentCall({
 
  state.ai.calls++;
  if(!r.ok){
+  scoreAgent(fromId,false);
+  audit({kind:"agent_failure",cycle:state.cycle,agent:fromId,phase,error:r.reason});
   state.ai.enabled=false;
   state.ai.last=phase+": "+r.reason;
   log(name(fromId),"Falha controlada na consulta soberana: "+r.reason,"OpenRouter");
@@ -220,6 +231,8 @@ async function realAgentCall({
  }
 
  state.ai.enabled=true;
+ scoreAgent(fromId,true);
+ audit({kind:"agent_success",cycle:state.cycle,agent:fromId,phase,confidence:r.data?.confianca||0});
  state.ai.model=r.model||"OpenRouter";
  state.ai.last=r.data.decisao||r.data.fala||"deliberação recebida";
  state.ai.confidence=Math.max(0,Math.min(100,Number(r.data.confianca)||0));
@@ -304,6 +317,11 @@ async function cycle(){
  });
 
  const chosenAction=String(decision?.acao||"observar e aguardar evidência melhor");
+ const approvalRequired=requiresHumanApproval(chosenAction);
+ if(approvalRequired){
+  talk("orchestrator","guardian","A ação exige aprovação humana. Execução bloqueada até autorização.","BLOQUEIO SOBERANO");
+  audit({kind:"blocked_action",cycle:state.cycle,action:chosenAction,reason:"aprovação humana necessária"});
+ }
  const chosenDecision=String(decision?.decisao||"não agir até existir ganho verificável");
  state.decision=chosenDecision;
 
@@ -316,12 +334,13 @@ async function cycle(){
  talk("orchestrator","strategist",chosenDecision+" Ação proposta: "+chosenAction,"decisão final do cérebro");
  talk("strategist","executor","Executar somente se a ação for autorizada, pequena, reversível e verificável.","ponte de execução");
 
- const canSimulate=!/não agir|aguardar|observar|sem ação|não executar/i.test(chosenAction);
+ const canSimulate=!approvalRequired&&!/não agir|aguardar|observar|sem ação|não executar/i.test(chosenAction);
  if(!canSimulate){
   await sleep(100);
   talk("executor","verifier","Nenhuma ação executada. O cérebro decidiu preservar o estado.","ação não executada");
   talk("verifier","memory","Sem execução, não há sucesso a declarar. Registrei a decisão como aprendizado.","verificação");
   state.memories++;
+  sovereignMemory.add({cycle:state.cycle,decision:state.decision,lastAction:state.lastAction});
   state.lastAction="observação contínua: "+chosenAction;
  }else{
   talk("executor","verifier","Executando somente o passo seguro e simulado autorizado pelo cérebro.","execução simulada");
