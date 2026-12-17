@@ -78,10 +78,10 @@ const isaacObservationBox=document.getElementById("isaacObservation");
  function render(s){
    cycle.textContent="CICLO "+(s.cycle||1);
    status.textContent=s.status||"CONVERSA CONTÍNUA · LOCAL";
-   box.innerHTML=(s.conversation||[]).slice(-120).map(x=>'<article class="message"><div class="messageHead"><b>'+esc(names[x.from]||x.from)+'</b><span>→</span><b>'+esc(names[x.to]||x.to||"NÚCLEO")+'</b><time>'+new Date(x.time||Date.now()).toLocaleTimeString("pt-BR")+'</time></div><div class="messageText">'+esc(x.message)+'</div></article>').join("");
+   box.innerHTML=(s.conversation||[]).slice(-120).map(x=>'<article class="message"><div class="messageHead"><b>'+esc(names[x.from]||x.from)+'</b><span>→</span><b>'+esc(names[x.to]||x.to||"NÚCLEO")+'</b><time>'+new Date(x.time||Date.now()).toLocaleTimeString("pt-BR")+'</time></div><div class="messageText">'+esc(x.message)+'</div><small class="messageSource">'+esc(x.source||x.meta||"NÚCLEO")+'</small></article>').join("");
    box.scrollTop=box.scrollHeight;
    thought.innerHTML='<article class="thought"><header><b>'+esc(names[s.last?.from]||"NÚCLEO")+'</b><span>DELIBERAÇÃO LOCAL</span><strong>70%</strong></header><div class="thoughtGrid"><div><label>FATOS</label><p>Estado compartilhado e histórico local disponíveis.</p></div><div><label>HIPÓTESES</label><p>A próxima melhoria deve ser pequena, reversível e verificável.</p></div><div><label>AUTOCRÍTICA</label><p>Sem gateway externo, não atribuo esta fala ao OpenRouter.</p></div><div><label>CRITÉRIO</label><p>A conversa precisa continuar, ser registrada e sobreviver à atualização da página.</p></div></div></article>';
-   active.textContent=s.last?((names[s.last.from]||s.last.from)+" está falando com "+(names[s.last.to]||s.last.to||"o núcleo")+" · memória local ativa"):"Núcleo iniciando...";
+   active.textContent=s.last?((names[s.last.from]||s.last.from)+" está falando com "+(names[s.last.to]||s.last.to||"o núcleo")+" · "+(s.last.source||"NÚCLEO")):"Núcleo iniciando...";
  }
  function startFallback(){
    let s=read()||{cycle:0,conversation:[],internal:[],ideas:[],history:[],ai:{model:"local-fallback"}};
@@ -131,7 +131,7 @@ function agentName(id){
  return n[id]||id||"NÚCLEO";
 }
 function renderConversation(list){
- box.innerHTML=(list||[]).slice(-120).map(x=>'<article class="message"><div class="messageHead"><b>'+escapeHtml(agentName(x.from))+'</b><span>→</span><b>'+escapeHtml(agentName(x.to||"NÚCLEO"))+'</b><time>'+new Date(x.time||Date.now()).toLocaleTimeString("pt-BR")+'</time></div><div class="messageText">'+escapeHtml(x.message)+'</div></article>').join("");
+ box.innerHTML=(list||[]).slice(-120).map(x=>'<article class="message"><div class="messageHead"><b>'+escapeHtml(agentName(x.from))+'</b><span>→</span><b>'+escapeHtml(agentName(x.to||"NÚCLEO"))+'</b><time>'+new Date(x.time||Date.now()).toLocaleTimeString("pt-BR")+'</time></div><div class="messageText">'+escapeHtml(x.message)+'</div><small class="messageSource">'+escapeHtml(x.source||x.meta||"NÚCLEO")+'</small></article>').join("");
  box.scrollTop=box.scrollHeight;
 }
 function renderIsaacObservationFallback(s){
@@ -212,9 +212,9 @@ function poll(){
   cycle.textContent="CICLO "+(s.cycle||0);
   renderConversation(s.conversation||[]);
   renderThoughts(s.internal||[]);
-  status.textContent=s.ai?.phase||"DELIBERANDO";
+  status.textContent=s.ai?.phase||"IA EXTERNA · DELIBERANDO";
   const last=(s.conversation||[]).slice(-1)[0];
-  active.textContent=last?agentName(last.from)+" → "+agentName(last.to||"NÚCLEO"):"Aguardando agentes...";
+  active.textContent=last?agentName(last.from)+" → "+agentName(last.to||"NÚCLEO")+" · "+(last.source||"NÚCLEO"):"Aguardando agentes...";
   renderIsaacObservationFallback(s);
  }catch{}
 }
