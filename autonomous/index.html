@@ -10,7 +10,7 @@
 <main id="observerApp">
 <header class="observerTop">
   <div><span class="pulse"></span><strong>ISAAC PENSAMENTOS</strong><small>laboratório autônomo de evolução do Isaac</small></div>
-  <div class="live"><i></i> AO VIVO <span id="cycle">CICLO 0</span><button id="downloadConversation" type="button" title="Baixar conversa">BAIXAR CONVERSA</button></div>
+  <div class="live"><i></i> AO VIVO <span id="cycle">CICLO 0</span><button id="showConclusions" type="button" title="Ver conclusões">VER CONCLUSÕES</button><button id="downloadConversation" type="button" title="Baixar conversa">BAIXAR CONVERSA</button></div>
 </header>
 
 <section class="conversation panel">
@@ -29,7 +29,7 @@
   <div id="isaacObservation" class="isaacObservation"></div>
 </section>
 
-<section class="conclusions panel">
+<section id="conclusionsPanel" class="conclusions panel" hidden>
   <div class="panelHead">
     <b>CONCLUSÕES DOS AGENTES</b>
     <span>onde chegaram · o que decidiram · o que ainda falta provar</span>
@@ -154,21 +154,25 @@ function renderConclusions(s){
  const internal=Array.isArray(s?.internal)?s.internal:[];
  const recent=internal.slice(-12);
  const last=recent[recent.length-1];
- const decision=s?.decision||"Ainda não existe uma decisão consolidada.";
- const lastIdea=Array.isArray(s?.ideas)?s.ideas.slice(-1)[0]:null;
- const idea=typeof lastIdea==="string"?lastIdea:lastIdea?.text||"Nenhuma melhoria candidata registrada.";
- const test=last?.criterio_verificacao||last?.criterio||"O teste verificável ainda precisa ser definido.";
- const unknown=Array.isArray(last?.oQueNaoSabe)?last.oQueNaoSabe.join(" · "):(last?.oQueNaoSabe||"Nenhuma lacuna registrada.");
+ const summary=s?.lastSummary||null;
+ const decision=s?.decision||"Ainda não existe decisão consolidada.";
+ const idea=summary?.melhoria||((Array.isArray(s?.ideas)?s.ideas.slice(-1)[0]:null)?.text)||"Nenhuma melhoria concreta consolidada.";
+ const facts=(summary?.evidencias||last?.fatos||[]); 
+ const risks=(summary?.riscos||last?.riscos||[]);
+ const test=summary?.teste||last?.criterio_verificacao||"Ainda não definido.";
+ const next=summary?.proximo||"Continuar a investigação a partir da evidência mais recente.";
+ const unknown=last?.oQueNaoSabe||"";
  box.innerHTML=
-  '<div class="conclusionHero"><label>CONCLUSÃO ATUAL</label><strong>'+escapeHtml(decision)+'</strong><small>'+escapeHtml(s?.ai?.model||"IA externa / fallback")+' · '+escapeHtml(s?.ai?.phase||"aguardando")+'</small></div>'+
+  '<div class="conclusionHero"><label>RESUMO FINAL DO CICLO '+escapeHtml(summary?.ciclo||s?.cycle||"")+'</label><strong>'+escapeHtml(summary?.melhoria||decision)+'</strong><small>'+escapeHtml(s?.ai?.model||"OpenRouter")+' · confiança '+escapeHtml(summary?.confianca??s?.ai?.confidence??0)+'/100</small></div>'+
   '<div class="conclusionGrid">'+
-   '<div><label>ÚLTIMA MELHORIA</label><p>'+escapeHtml(idea)+'</p></div>'+ 
-   '<div><label>ÚLTIMA SÍNTESE</label><p>'+escapeHtml(last?.sintese||last?.inferencia||"Ainda não consolidada.")+'</p></div>'+ 
-   '<div><label>O QUE FOI VERIFICADO</label><p>'+escapeHtml(last?.fatos?(Array.isArray(last.fatos)?last.fatos.join(" · "):last.fatos):"Nenhum fato confirmado nesta etapa.")+'</p></div>'+ 
-   '<div><label>O QUE AINDA NÃO SABEM</label><p>'+escapeHtml(unknown)+'</p></div>'+ 
-   '<div><label>TESTE NECESSÁRIO</label><p>'+escapeHtml(test)+'</p></div>'+ 
-   '<div><label>PRÓXIMO PASSO</label><p>'+escapeHtml(last?.planoB?(Array.isArray(last.planoB)?last.planoB.join(" · "):last.planoB):"Continuar a investigação com o próximo agente.")+'</p></div>'+ 
-  '</div>'+ 
+   '<div><label>O QUE A IA CONCLUIU</label><p>'+escapeHtml(summary?.melhoria||decision)+'</p></div>'+
+   '<div><label>EVIDÊNCIAS</label><p>'+escapeHtml(Array.isArray(facts)?facts.join(" · "):facts)+'</p></div>'+
+   '<div><label>RISCOS QUE SOBRARAM</label><p>'+escapeHtml(Array.isArray(risks)?risks.join(" · "):risks)+'</p></div>'+
+   '<div><label>O QUE FOI DESCARTADO</label><p>'+escapeHtml(Array.isArray(summary?.descartado)?summary.descartado.join(" · "):(summary?.descartado||"Nada registrado."))+'</p></div>'+
+   '<div><label>TESTE NECESSÁRIO</label><p>'+escapeHtml(test)+'</p></div>'+
+   '<div><label>PRÓXIMO FOCO</label><p>'+escapeHtml(next)+'</p></div>'+
+   '<div><label>O QUE AINDA NÃO SABEM</label><p>'+escapeHtml(Array.isArray(unknown)?unknown.join(" · "):unknown||"Nenhuma lacuna registrada.")+'</p></div>'+
+  '</div>'+
   '<div class="conclusionTrail">'+recent.map((x,i)=>'<div><b>'+(i+1)+'. '+escapeHtml(x.agent||"AGENTE")+'</b><span>'+escapeHtml(x.sintese||x.inferencia||"sem síntese")+'</span></div>').join("")+'</div>';
 }
 
@@ -200,40 +204,17 @@ function fallbackSave(s){
 function runFailsafe(){
  let s;
  try{s=JSON.parse(localStorage.getItem(FALLBACK_KEY)||"null")}catch(_){s=null}
- if(!s)s={cycle:0,conversation:[],internal:[],ai:{phase:"INICIANDO"}};
- if(!Array.isArray(s.conversation))s.conversation=[];
- if(!Array.isArray(s.internal))s.internal=[];
- s.cycle=Number(s.cycle)||0;
- s.cycle++;
- const [from,to,phase,text]=fallbackAgents[fallbackTurn%fallbackAgents.length];
- fallbackTurn++;
- const now=Date.now();
- s.ai={...(s.ai||{}),phase:"CONVERSA CONTÍNUA · "+phase,model:"LOCAL AUTÔNOMO",enabled:true};
- s.conversation.push({id:"failsafe-"+now+"-"+fallbackTurn,time:now,from,to,message:text,type:"DELIBERAÇÃO"});
- s.internal.push({
-  agent:agentName(from),phase,confianca:78,
-  premissas:["Estado atual disponível no navegador"],
-  fatos:["A conversa multiagente está ativa"],
-  hipoteses:["A próxima etapa pode melhorar a missão"],
-  inferencia:text,
-  autocritica:"Esta deliberação local não possui pesquisa externa nesta fala.",
-  contraexemplo:["A hipótese pode estar errada se faltar evidência."],
-  riscos:["Não executar ações externas sem autorização."],
-  planoB:["Observar mais dados antes de agir."],
-  impactoSegundaOrdem:["O próximo agente recebe esta conclusão como contexto."],
-  oQueFoiDescartado:["Ação irreversível sem verificação."],
-  oQueNaoSabe:["Dados externos atuais."],
-  sintese:text,
-  time:now
- });
- s.conversation=s.conversation.slice(-2000);
- s.internal=s.internal.slice(-500);
+ if(!s)s={cycle:0,conversation:[],internal:[],ai:{}};
+ s.ai={...(s.ai||{}),phase:"IA EXTERNA INDISPONÍVEL · AGUARDANDO RETRY",model:"OpenRouter",enabled:false};
+ s.last={from:"orchestrator",to:"observer",source:"SISTEMA",message:"OpenRouter não respondeu. Nenhuma fala genérica foi inventada; aguardando nova tentativa da IA."};
+ s.status=s.ai.phase;
  fallbackSave(s);
- renderConversation(s.conversation);
- renderThoughts(s.internal);
- cycle.textContent="CICLO "+s.cycle;
+ renderConversation(s.conversation||[]);
+ renderThoughts(s.internal||[]);
+ renderConclusions(s);
+ cycle.textContent="CICLO "+(s.cycle||0);
  status.textContent=s.ai.phase;
- active.textContent=agentName(from)+" → "+agentName(to);
+ active.textContent="OpenRouter indisponível · aguardando retry";
 }
 
 function poll(){
@@ -263,6 +244,25 @@ setTimeout(()=>{
 },1200);
 
 setInterval(poll,500);
+</script>
+<script>
+(function(){
+ const btn=document.getElementById("showConclusions");
+ const panel=document.getElementById("conclusionsPanel");
+ if(btn&&panel){
+  btn.addEventListener("click",()=>{
+   panel.hidden=!panel.hidden;
+   btn.textContent=panel.hidden?"VER CONCLUSÕES":"OCULTAR CONCLUSÕES";
+   if(!panel.hidden){
+    try{
+     const s=JSON.parse(localStorage.getItem("isaac-autonomous-state")||"null");
+     if(s)renderConclusions(s);
+    }catch(_){}
+    panel.scrollIntoView({behavior:"smooth",block:"start"});
+   }
+  });
+ }
+})();
 </script>
 <script>
 (function(){
