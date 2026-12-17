@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Isaac Autonomous Core</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main id="app">
+  <header class="topbar">
+    <div class="brand"><span class="pulse"></span><div><strong>ISAAC AUTONOMOUS</strong><small>núcleo multiagente</small></div></div>
+    <div class="status"><span id="statusDot"></span><span id="statusText">INICIANDO</span><span id="cycle">CICLO 0</span></div>
+  </header>
+
+  <section class="mission">
+    <div class="eyebrow">MISSÃO ATUAL</div>
+    <h1 id="missionTitle">Observando o ambiente...</h1>
+    <p id="missionSub">O núcleo está formando contexto antes de decidir qualquer ação.</p>
+    <div class="metrics">
+      <div><b id="metricIdeas">0</b><span>ideias</span></div>
+      <div><b id="metricDebates">0</b><span>debates</span></div>
+      <div><b id="metricActions">0</b><span>ações</span></div>
+      <div><b id="metricVerified">0</b><span>verificadas</span></div>
+      <div><b id="metricMemory">0</b><span>memórias</span></div>
+    </div>
+  </section>
+
+  <section class="agents" id="agents"></section>
+
+  <section class="workspace">
+    <div class="panel">
+      <div class="panelHead"><span>ATIVIDADE DO NÚCLEO</span><span id="activityCount">0 eventos</span></div>
+      <div id="activity" class="activity"></div>
+    </div>
+    <aside class="panel side">
+      <div class="panelHead">ESTADO COMPARTILHADO</div>
+      <div id="state" class="state"></div>
+    </aside>
+  </section>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
