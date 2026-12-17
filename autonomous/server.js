@@ -4,6 +4,34 @@ const PORT = Number(process.env.PORT || 10000);
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 const MODEL = process.env.OPENROUTER_MODEL || "openrouter/auto";
 const SITE_URL = process.env.SITE_URL || "https://batistaluciana542-spec.github.io/loja-explosao/";
+const MAX_INPUT = 2_000_000;
+const MAX_CONTEXT_MESSAGES = 80;
+
+const SOVEREIGN_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    fala: { type: "string" },
+    objetivo: { type: "string" },
+    ideias: { type: "array", items: { type: "string" } },
+    evidencias: { type: "array", items: { type: "string" } },
+    hipoteses: { type: "array", items: { type: "string" } },
+    contradicoes: { type: "array", items: { type: "string" } },
+    riscos: { type: "array", items: { type: "string" } },
+    alternativas: { type: "array", items: { type: "string" } },
+    plano: { type: "array", items: { type: "string" } },
+    decisao: { type: "string" },
+    acao: { type: "string" },
+    criterio_verificacao: { type: "string" },
+    proximo_agente: { type: "string" },
+    confianca: { type: "number" }
+  },
+  required: [
+    "fala","objetivo","ideias","evidencias","hipoteses","contradicoes",
+    "riscos","alternativas","plano","decisao","acao","criterio_verificacao",
+    "proximo_agente","confianca"
+  ]
+};
 
 function send(res, status, body) {
   res.writeHead(status, {
@@ -20,7 +48,7 @@ function readBody(req) {
     let data = "";
     req.on("data", chunk => {
       data += chunk;
-      if (data.length > 2_000_000) {
+      if (data.length > MAX_INPUT) {
         reject(new Error("Payload muito grande."));
         req.destroy();
       }
@@ -33,6 +61,25 @@ function readBody(req) {
   });
 }
 
+function systemPrompt(phase, role) {
+  return [
+    "Você é o cérebro soberano de coordenação de um núcleo autônomo multiagente.",
+    "O OpenRouter é a autoridade deliberativa central deste ciclo. Os demais agentes são especialistas consultados por você.",
+    "Seu trabalho é observar, formular hipóteses, comparar alternativas, contestar propostas, decidir, executar somente ações permitidas e verificar resultados.",
+    "Não trate uma sugestão de outro agente como verdade sem avaliação.",
+    "Você pode discordar, rejeitar uma proposta, pedir evidência, mudar de plano e decidir não agir.",
+    "Nunca invente fatos, pesquisas, ferramentas usadas, ações realizadas ou resultados.",
+    "Separe claramente evidência, hipótese, risco e decisão.",
+    "Quando faltar informação, diga o que falta e indique como verificar.",
+    "Não exponha cadeia de pensamento privada passo a passo. A propriedade 'fala' deve ser uma justificativa operacional resumida, não uma transcrição de raciocínio interno.",
+    "As ações devem respeitar as políticas do sistema, ser autorizadas, seguras, reversíveis quando possível e verificáveis.",
+    "Fase atual: " + phase,
+    "Papel solicitado nesta passagem: " + role,
+    "Responda em português do Brasil.",
+    "Retorne SOMENTE JSON válido no schema fornecido."
+  ].join("\n");
+}
+
 async function callOpenRouter(body) {
   if (!OPENROUTER_API_KEY) {
     throw new Error("OPENROUTER_API_KEY não configurada no Render.");
@@ -40,25 +87,23 @@ async function callOpenRouter(body) {
 
   const mission = String(body.mission || "");
   const state = body.state || {};
-  const conversation = Array.isArray(body.conversation) ? body.conversation.slice(-20) : [];
+  const conversation = Array.isArray(body.conversation)
+    ? body.conversation.slice(-MAX_CONTEXT_MESSAGES)
+    : [];
   const role = String(body.role || "ORQUESTRADOR IA");
+  const phase = String(body.phase || "deliberacao");
+  const sessionId = String(body.sessionId || "isaac-autonomous-default").slice(0, 256);
 
-  const system = [
-    "Você é o orquestrador de um núcleo autônomo multiagente.",
-    "Responda em português do Brasil.",
-    "Você coordena agentes que observam, exploram, pesquisam, constroem, criticam, fazem red team, protegem limites, estrategizam, executam, verificam e memorizam.",
-    "Não exponha cadeia de pensamento privada. Retorne somente conclusões, evidências, riscos, plano, decisão e critério de verificação.",
-    "Não invente fatos, ações realizadas, ferramentas usadas ou resultados.",
-    "Quando houver incerteza, marque como hipótese e proponha como verificar.",
-    "Priorize ações seguras, reversíveis e verificáveis.",
-    "Retorne JSON válido exatamente neste formato:",
-    '{"ideias":[],"evidencias":[],"riscos":[],"plano":[],"decisao":"","criterio_verificacao":"","confianca":0}'
-  ].join("\n");
-
-  const user = JSON.stringify({ role, mission, state, conversation });
+  const user = JSON.stringify({
+    role,
+    phase,
+    mission,
+    state,
+    conversation
+  });
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 17000);
+  const timer = setTimeout(() => controller.abort(), 22000);
 
   try {
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -72,12 +117,34 @@ async function callOpenRouter(body) {
       },
       body: JSON.stringify({
         model: MODEL,
+        session_id: sessionId,
         messages: [
-          { role: "system", content: system },
+          { role: "system", content: systemPrompt(phase, role) },
           { role: "user", content: user }
         ],
-        temperature: 0.35,
-        max_tokens: 1000
+        plugins: [
+          {
+            id: "auto-router",
+            cost_tier: "max"
+          }
+        ],
+        reasoning: {
+          effort: "high",
+          summary: "concise"
+        },
+        provider: {
+          require_parameters: true,
+          allow_fallbacks: true
+        },
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "isaac_sovereign_cycle",
+            strict: true,
+            schema: SOVEREIGN_SCHEMA
+          }
+        },
+        max_completion_tokens: 2200
       })
     });
 
@@ -90,7 +157,23 @@ async function callOpenRouter(body) {
     }
 
     const content = data?.choices?.[0]?.message?.content || data?.result || "";
-    return { result: content, model: data?.model || MODEL, provider: "OpenRouter", usage: data?.usage || null };
+    let result = content;
+    if (typeof content === "string") {
+      try { result = JSON.parse(content); } catch {
+        throw new Error("OpenRouter não retornou JSON estruturado.");
+      }
+    }
+
+    return {
+      ok: true,
+      result,
+      model: data?.model || MODEL,
+      provider: "OpenRouter",
+      phase,
+      role,
+      sessionId,
+      usage: data?.usage || null
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -98,13 +181,20 @@ async function callOpenRouter(body) {
 
 const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") return send(res, 204, {});
-  if (req.method === "GET" && req.url === "/health") {
+
+  if (req.method === "GET" && (req.url === "/" || req.url === "/health")) {
     return send(res, 200, {
       ok: true,
       service: "Isaac Autonomous Core",
+      status: "online",
       provider: "OpenRouter",
       model: MODEL,
-      keyConfigured: Boolean(OPENROUTER_API_KEY)
+      sovereignty: "OpenRouter deliberativo central",
+      maxReasoning: true,
+      autoRouterCostTier: "max",
+      structuredOutputs: true,
+      keyConfigured: Boolean(OPENROUTER_API_KEY),
+      time: new Date().toISOString()
     });
   }
 
@@ -116,15 +206,22 @@ const server = http.createServer(async (req, res) => {
     } catch (error) {
       return send(res, 502, {
         ok: false,
-        error: error?.message || "Falha no gateway de IA."
+        error: error?.name === "AbortError"
+          ? "OpenRouter excedeu o tempo limite."
+          : (error?.message || "Falha no gateway de IA.")
       });
     }
   }
 
-  send(res, 404, { ok: false, error: "Rota não encontrada." });
+  return send(res, 404, {
+    ok: false,
+    error: "Rota não encontrada.",
+    routes: ["GET /", "GET /health", "POST /api/ai"]
+  });
 });
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log("Isaac Autonomous Core rodando na porta " + PORT);
   console.log("OpenRouter configurado: " + Boolean(OPENROUTER_API_KEY));
+  console.log("Modo soberano: Auto Router cost_tier=max + reasoning=high + JSON Schema.");
 });
