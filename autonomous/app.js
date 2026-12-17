@@ -9,6 +9,10 @@ import { askAI } from "./ai-engine.js";
 import { SovereignOrchestrator } from "./sovereign-orchestrator.js";
 import { validateEvent, conflicts, toICS } from "./agenda-engine.js";
 import { saveMemory, searchMemory, memoryHealth } from "./memory-system.js";
+import { idempotencyKey, begin as beginIdempotency, finish as finishIdempotency, fail as failIdempotency } from "./idempotency.js";
+import { inspectExternalText, redact, securityGate } from "./security-governance.js";
+import { BudgetGuard, qualityScore } from "./performance.js";
+import { auditAgent } from "./audit-agent.js";
 
 const AGENTS=[
  {id:"orchestrator",name:"ORQUESTRADOR IA",role:"autoridade deliberativa central",color:"IA"},
@@ -26,6 +30,7 @@ const AGENTS=[
 ];
 
 const orchestrator=new SovereignOrchestrator();
+const budget=new BudgetGuard({maxMs:120000,maxCalls:24,maxTokens:24000});
 AGENTS.forEach(a=>orchestrator.register(a));
 const state={
  paused:false,
@@ -209,6 +214,8 @@ async function realAgentCall({
  update();
  setActive([fromId]);
 
+ const budgetGate=budget.allow();
+ if(!budgetGate.allowed){audit({kind:"budget_block",cycle:state.cycle,phase,reason:budgetGate.reason});log("SOBERANO","Orçamento do ciclo atingido: "+budgetGate.reason,"BUDGET GUARD");return null;}
  const routing=chooseMode({sensitive:containsSensitiveData(JSON.stringify({mission:state.mission,instruction})),needsCurrent:phase.includes("PESQUISA"),complexity:phase.includes("DECISÃO")?"high":"medium",localAvailable:false});
  if(state.strictLocal){
   const local=localDeliberation({role,phase,mission:state.mission,instruction,state});
@@ -260,6 +267,8 @@ async function realAgentCall({
  state.ai.confidence=Math.max(0,Math.min(100,Number(r.data.confianca)||0));
 
  const d=r.data;
+ const security=auditAgent({name:role,output:JSON.stringify(d)});
+ if(!security.securityOk){audit({kind:"quarantine",cycle:state.cycle,phase,issues:security.issues});log("AUDITOR","Saída colocada em quarentena: "+security.issues.join(" | "),"SEGURANÇA");return null;}
  const merged=mergeAI(d);
 
  const speech=String(d.fala||d.decisao||"Sem mensagem operacional.");
@@ -294,7 +303,7 @@ async function cycle(){
   "ações do laboratório reversíveis"
  ].slice(-20);
 
- log("NÚCLEO","Ciclo "+state.cycle+" iniciado. OpenRouter assume a deliberação central.","soberania ativada");
+ log("NÚCLEO","Ciclo "+state.cycle+" iniciado. OpenRouter assume a deliberação central.","soberania ativada · budget guard ativo");
 
  const prior=searchMemory(state.mission,{project:"autonomous",limit:8});
  if(prior.length)log("MEMÓRIA","Contexto relevante recuperado: "+prior.map(x=>x.content).join(" | "),"memória ativa");
@@ -343,9 +352,11 @@ async function cycle(){
  });
 
  const chosenAction=String(decision?.acao||"observar e aguardar evidência melhor");
+ const actionSecurity=securityGate(chosenAction,{readOnly:state.dryRun,approved:false});
  const gate=orchestrator.approveAction({action:chosenAction,data:{mission:state.mission}});
- audit({kind:"sovereign_gate",cycle:state.cycle,action:chosenAction,verdict:gate.verdict});
- const approvalRequired=requiresHumanApproval(chosenAction)||!gate.allowed;
+ const finalGate={allowed:gate.allowed&&actionSecurity.allowed,verdict:(gate.allowed&&actionSecurity.allowed)?"APROVADO":"BLOQUEADO",reason:actionSecurity.allowed?gate.reason:actionSecurity.reason};
+ audit({kind:"sovereign_gate",cycle:state.cycle,action:chosenAction,verdict:finalGate.verdict,reason:finalGate.reason});
+ const approvalRequired=requiresHumanApproval(chosenAction)||!finalGate.allowed;
  if(approvalRequired){
   talk("orchestrator","guardian","A ação exige aprovação humana. Execução bloqueada até autorização.","BLOQUEIO SOBERANO");
   audit({kind:"blocked_action",cycle:state.cycle,action:chosenAction,reason:"aprovação humana necessária"});
@@ -362,7 +373,10 @@ async function cycle(){
  talk("orchestrator","strategist",chosenDecision+" Ação proposta: "+chosenAction,"decisão final do cérebro");
  talk("strategist","executor","Executar somente se a ação for autorizada, pequena, reversível e verificável.","ponte de execução");
 
- const canSimulate=!state.dryRun&&!approvalRequired&&!/não agir|aguardar|observar|sem ação|não executar/i.test(chosenAction);
+ const execKey=idempotencyKey({operation:"autonomous-cycle",resource:"action",id:String(state.cycle),params:{action:chosenAction}});
+ const idem=beginIdempotency(execKey);
+ if(idem.duplicate){log("SOBERANO","Ação duplicada detectada; retentativa não será executada.","IDEMPOTÊNCIA");}
+ const canSimulate=!idem.duplicate&&!state.dryRun&&!approvalRequired&&!/não agir|aguardar|observar|sem ação|não executar/i.test(chosenAction);
  if(!canSimulate){
   await sleep(100);
   talk("executor","verifier","Nenhuma ação executada. O cérebro decidiu preservar o estado.","ação não executada");
@@ -371,9 +385,11 @@ async function cycle(){
   sovereignMemory.add({cycle:state.cycle,decision:state.decision,lastAction:state.lastAction});
   saveMemory({type:"episodic",project:"autonomous",content:"Ciclo "+state.cycle+": "+state.decision,tags:["cycle",state.ai.phase],confidence:state.ai.confidence/100});
   state.lastAction="observação contínua: "+chosenAction;
+  finishIdempotency(execKey,{status:"skipped",reason:"sem execução real"});
  }else{
   talk("executor","verifier",state.dryRun?"DRY-RUN: plano registrado, nenhuma ação real executada.":"Executando somente o passo seguro autorizado pelo cérebro.","execução");
   state.actions++;
+  audit({kind:"execution_started",cycle:state.cycle,action:redact(chosenAction),budget:budget.stats()});
   state.lastAction=chosenAction;
 
   await sleep(180);
@@ -383,6 +399,7 @@ async function cycle(){
 
   if(passed){
    state.verified++;
+   finishIdempotency(execKey,{status:"verified",action:chosenAction});
    talk("verifier","memory","Resultado confirmado segundo o critério: "+criterion,"VERIFICAÇÃO APROVADA");
    state.memories++;
    saveMemory({type:"episodic",project:"autonomous",content:"Resultado verificado: "+criterion,tags:["verified"],confidence:1});
@@ -391,6 +408,7 @@ async function cycle(){
    talk("memory","orchestrator","Falha preservada como aprendizado. O próximo ciclo deve reconsiderar a estratégia.","memória de erro");
    state.memories++;
    state.lastAction="falha detectada: "+chosenAction;
+   failIdempotency(execKey,"verificação reprovada");
    saveMemory({type:"error",project:"autonomous",content:"Falha de verificação: "+chosenAction,tags:["error"],confidence:1});
    state.decision="replanejar após verificação reprovada";
   }
@@ -408,7 +426,8 @@ window.sovereignControl={
  cancel(){state.cancelRequested=true;state.paused=false;audit({kind:"control",action:"cancel"});log("SOBERANO","Cancelamento solicitado.","controle")},
  strictLocal(on=true){state.strictLocal=Boolean(on);audit({kind:"control",action:"strict_local",value:state.strictLocal});log("SOBERANO",state.strictLocal?"Modo estritamente local ativado.":"Modo externo permitido novamente.","privacidade")},
  dryRun(on=true){state.dryRun=Boolean(on);audit({kind:"control",action:"dry_run",value:state.dryRun});log("SOBERANO",state.dryRun?"DRY-RUN ativado.":"DRY-RUN desativado.","execução")},
- status(){return {paused:state.paused,strictLocal:state.strictLocal,dryRun:state.dryRun,cycle:state.cycle}}
+ status(){return {paused:state.paused,strictLocal:state.strictLocal,dryRun:state.dryRun,cycle:state.cycle,budget:budget.stats(),quality:qualityScore({accuracy:state.ai.confidence,conciseness:80,ruleCompliance:100,utility:state.verified?100:60})}},
+ killSwitch(){state.cancelRequested=true;state.paused=true;audit({kind:"KILL_SWITCH"});log("SOBERANO","KILL SWITCH acionado. Todos os novos ciclos foram interrompidos.","EMERGÊNCIA")}}
 };
 
 function restore(){
