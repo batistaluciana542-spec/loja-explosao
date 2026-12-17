@@ -116,6 +116,7 @@ function log(agent,message,meta=""){
  while(activity.children.length>260)activity.firstChild.remove();
  activity.scrollTop=activity.scrollHeight;
  $("activityCount").textContent=activity.children.length+" eventos";
+ const summary=executiveSummary(state.agenda);const ex=$("executiveSummary");if(ex)ex.textContent=summary.commitments+" compromissos · "+summary.occupiedHours+"h ocupadas · "+summary.freeHours+"h livres";
  state.history.push({time:Date.now(),agent,message,meta});
  state.history=state.history.slice(-180);
  persist();
@@ -171,6 +172,8 @@ function showDebate(cards,status){
  debateBox.innerHTML=cards.map(x=>'<div class="debateCard '+(x.selected?"selected":"")+'"><b>'+esc(x.agent)+'</b><p>'+esc(x.text)+'</p>'+(x.reply?'<small>↳ '+esc(x.reply)+'</small>':"")+'</div>').join("");
  $("debateStatus").textContent=status;
 }
+
+function setAgentState(id,status){const d=agentEl[id];if(!d)return;d.querySelector(".state").textContent=status;d.classList.toggle("active",status!=="AGUARDANDO");}
 
 function setActive(ids){
  AGENTS.forEach(a=>{
@@ -367,9 +370,11 @@ async function cycle(){
   const verdict=judgeProposal({proposal:{...proposedEvent,text:chosenAction,estimatedMinutes:proposedEvent.estimatedMinutes||60},events:state.agenda});
   audit({kind:"agenda_veto",cycle:state.cycle,score:verdict.score,approved:verdict.approved,errors:verdict.errors});
   if(!verdict.approved){
+   setAgentState("orchestrator","REJEITADO · REFAZENDO");
    talk("orchestrator","builder","PROPOSTA REJEITADA. Refazer antes de apresentar ao usuário: "+verdict.errors.join(" | "),"VETO SOBERANO");
    state.decision="refazer proposta de agenda";
   } else {
+   setAgentState("orchestrator","APROVADO");
    const pb=planB(proposedEvent,state.agenda);
    state.agenda.push({...proposedEvent,id:proposedEvent.id||"agenda-"+Date.now(),planB:pb});
    rememberPreference("approved",proposedEvent.title||"compromisso aprovado");
