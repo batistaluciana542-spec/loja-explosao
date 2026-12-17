@@ -24,12 +24,22 @@ const SOVEREIGN_SCHEMA = {
     acao: { type: "string" },
     criterio_verificacao: { type: "string" },
     proximo_agente: { type: "string" },
-    confianca: { type: "number" }
+    confianca: { type: "number" },
+    premissas: { type: "array", items: { type: "string" } },
+    fatos: { type: "array", items: { type: "string" } },
+    inferencia: { type: "string" },
+    autocritica: { type: "string" },
+    contraexemplo: { type: "string" },
+    planoB: { type: "string" },
+    impactoSegundaOrdem: { type: "string" },
+    oQueFoiDescartado: { type: "array", items: { type: "string" } },
+    oQueNaoSabe: { type: "array", items: { type: "string" } },
+    sintese: { type: "string" }
   },
   required: [
     "fala","objetivo","ideias","evidencias","hipoteses","contradicoes",
     "riscos","alternativas","plano","decisao","acao","criterio_verificacao",
-    "proximo_agente","confianca"
+    "proximo_agente","confianca","premissas","fatos","inferencia","autocritica","contraexemplo","planoB","impactoSegundaOrdem","oQueFoiDescartado","oQueNaoSabe","sintese"
   ]
 };
 
@@ -76,6 +86,9 @@ function systemPrompt(phase, role) {
     "Fase atual: " + phase,
     "Papel solicitado nesta passagem: " + role,
     "Responda em português do Brasil.",
+    "Antes da decisão, registre premissas, fatos confirmados, hipótese/inferência, autocrítica, contraexemplo, riscos, plano B quando relevante, impacto de segunda ordem, descartes e o que não sabe.",
+    "Use confiança de 0 a 100. Verifique tempo, fuso, agenda e restrições antes de aprovar horários.",
+    "Não revele cadeia de pensamento privada. Os campos estruturados são justificativas operacionais auditáveis, não raciocínio oculto literal.",
     "Retorne SOMENTE JSON válido no schema fornecido."
   ].join("\n");
 }
