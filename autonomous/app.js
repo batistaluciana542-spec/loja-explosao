@@ -90,16 +90,102 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const name=id=>AGENTS.find(a=>a.id===id)?.name||id;
 
+const PERSIST_KEY="isaac-autonomous-state";
+const DB_NAME="isaac-autonomous-memory";
+const DB_VERSION=1;
+let durableWriteTimer=null;
+
+function snapshot(){
+ return {
+  ...state,
+  history:state.history.slice(-2000),
+  conversation:state.conversation.slice(-2000),
+  internal:state.internal.slice(-500),
+  ideas:state.ideas.slice(-500),
+  savedAt:Date.now(),
+  persistence:"localStorage + IndexedDB"
+ };
+}
+
 function persist(){
  try{
-  localStorage.setItem("isaac-autonomous-state",JSON.stringify({
-   ...state,
-   history:state.history.slice(-180),
-   conversation:state.conversation.slice(-160),
-   internal:state.internal.slice(-40),
-   ideas:state.ideas.slice(-40)
-  }));
- }catch{}
+  const data=snapshot();
+  const raw=JSON.stringify(data);
+  localStorage.setItem(PERSIST_KEY,raw);
+  clearTimeout(durableWriteTimer);
+  durableWriteTimer=setTimeout(()=>saveDurable(data),80);
+ }catch(e){
+  try{console.warn("Persistência local indisponível",e)}catch(_){}
+ }
+}
+
+function openMemoryDB(){
+ return new Promise((resolve,reject)=>{
+  if(!("indexedDB" in window))return reject(new Error("indexeddb_unavailable"));
+  const req=indexedDB.open(DB_NAME,DB_VERSION);
+  req.onupgradeneeded=()=>{
+   const db=req.result;
+   if(!db.objectStoreNames.contains("snapshots"))db.createObjectStore("snapshots",{keyPath:"id"});
+   if(!db.objectStoreNames.contains("events"))db.createObjectStore("events",{keyPath:"id"});
+  };
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error||new Error("indexeddb_open_failed"));
+ });
+}
+
+async function saveDurable(data){
+ try{
+  const db=await openMemoryDB();
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction("snapshots","readwrite");
+   tx.objectStore("snapshots").put({id:"current",data,savedAt:Date.now()});
+   tx.oncomplete=resolve;
+   tx.onerror=()=>reject(tx.error);
+  });
+  db.close();
+ }catch(_){}
+}
+
+async function loadDurable(){
+ try{
+  const db=await openMemoryDB();
+  const item=await new Promise((resolve,reject)=>{
+   const tx=db.transaction("snapshots","readonly");
+   const req=tx.objectStore("snapshots").get("current");
+   req.onsuccess=()=>resolve(req.result||null);
+   req.onerror=()=>reject(req.error);
+  });
+  db.close();
+  return item?.data||null;
+ }catch(_){return null}
+}
+
+function applySnapshot(x){
+ if(!x)return false;
+ for(const k of ["cycle","debates","actions","verified","memories"])state[k]=Number(x[k])||0;
+ state.lastAction=x.lastAction||"nenhuma";
+ state.decision=x.decision||null;
+ if(Array.isArray(x.conversation))state.conversation=x.conversation.slice(-2000);
+ if(Array.isArray(x.ideas))state.ideas=x.ideas.slice(-500);
+ if(Array.isArray(x.internal))state.internal=x.internal.slice(-500);
+ if(x.environment)state.environment={...state.environment,...x.environment};
+ if(x.ai)state.ai={...state.ai,...x.ai};
+ if(Array.isArray(x.agenda))state.agenda=x.agenda.slice(-2000);
+ if(x.agendaRules)state.agendaRules={...state.agendaRules,...x.agendaRules};
+ if(x.meeting)state.meeting={...state.meeting,...x.meeting};
+ if(x.controls)state.controls={...state.controls,...x.controls};
+ if(x.session)state.session={...state.session,...x.session};
+ if(x.connectors)state.connectors={...state.connectors,...x.connectors};
+ if(Array.isArray(x.history)){
+  state.history=x.history.slice(-2000);
+  state.history.slice(-100).forEach(e=>{
+   const d=document.createElement("div");
+   d.className="event";
+   d.innerHTML='<time>'+new Date(e.time||Date.now()).toLocaleTimeString("pt-BR")+'</time><div><div class="who">'+esc(e.agent||"NÚCLEO")+'</div><div class="msg">'+esc(e.message||"")+'</div>'+(e.meta?'<div class="meta">'+esc(e.meta)+'</div>':"")+'</div>';
+   activity.appendChild(d);
+  });
+ }
+ return true;
 }
 
 function renderConversation(){
@@ -511,26 +597,13 @@ window.sovereignControl={
  killSwitch(){state.cancelRequested=true;state.paused=true;audit({kind:"KILL_SWITCH"});log("SOBERANO","KILL SWITCH acionado. Todos os novos ciclos foram interrompidos.","EMERGÊNCIA")}}
 };
 
-function restore(){
+async function restore(){
  try{
-  const x=JSON.parse(localStorage.getItem("isaac-autonomous-state")||"null");
-  if(!x)return;
-  for(const k of ["cycle","debates","actions","verified","memories"])state[k]=Number(x[k])||0;
-  state.lastAction=x.lastAction||"nenhuma";
-  state.decision=x.decision||null;
-  if(Array.isArray(x.history))x.history.slice(-100).forEach(e=>log(e.agent,e.message,e.meta||"recuperado"));
-  if(Array.isArray(x.conversation))state.conversation=x.conversation.slice(-160);
-  if(Array.isArray(x.ideas))state.ideas=x.ideas.slice(-40);
-  if(Array.isArray(x.internal))state.internal=x.internal.slice(-40);
-  if(x.environment)state.environment={...state.environment,...x.environment};
-  if(x.ai)state.ai={...state.ai,...x.ai};
-  if(Array.isArray(x.agenda))state.agenda=x.agenda.slice(-200);
-  if(x.agendaRules)state.agendaRules={...state.agendaRules,...x.agendaRules};
-  if(x.meeting)state.meeting={...state.meeting,...x.meeting};
-  if(x.controls)state.controls={...state.controls,...x.controls};
-  if(x.session)state.session={...state.session,...x.session};
-  if(x.connectors)state.connectors={...state.connectors,...x.connectors};
- }catch{}
+  const local=JSON.parse(localStorage.getItem(PERSIST_KEY)||"null");
+  const durable=await loadDurable();
+  const x=(durable?.savedAt||0)>(local?.savedAt||0)?durable:local;
+  if(x)applySnapshot(x);
+ }catch(_){}
 }
 
 async function boot(){
@@ -656,10 +729,11 @@ async function continuousAgentDialogue(){
   }
 }
 
-restore();
+await restore();
 renderConversation();
 renderOperationalThinking();
 update();
+persist();
 boot();
 continuousAgentDialogue();
 
