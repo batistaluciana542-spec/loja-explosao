@@ -422,42 +422,18 @@ async function realAgentCall({
   audit({kind:"agent_failure",cycle:state.cycle,agent:fromId,phase,error:r.reason});
   state.ai.enabled=false;
   state.ai.last=phase+": "+r.reason;
-  log(name(fromId),"OpenRouter indisponível nesta rodada: "+r.reason+". Ativando fallback local para não interromper a conversa.","FALLBACK LOCAL");
-  const local=localDeliberation({role,phase,mission:state.mission,instruction,state});
-  state.ai.model="local-fallback";
-  state.ai.enabled=true;
-  state.ai.confidence=Number(local?.confianca)||70;
-  state.ai.last=local?.decisao||local?.fala||"deliberação local";
-  const ld=local||{};
-  state.internal=state.internal||[];
-  state.internal.push({
-    agent:name(fromId),phase,confianca:state.ai.confidence,
-    premissas:ld.premissas||["Estado atual do laboratório e missão vigente."],
-    fatos:ld.fatos||state.environment.evidencias||[],
-    hipoteses:ld.hipoteses||[],
-    inferencia:ld.inferencia||ld.decisao||"",
-    autocritica:ld.autocritica||"Fallback local: a deliberação pode ser menos abrangente que o provedor externo.",
-    contraexemplo:ld.contraexemplo||[],
-    riscos:ld.riscos||[],
-    planoB:ld.planoB||[],
-    impactoSegundaOrdem:ld.impactoSegundaOrdem||[],
-    oQueFoiDescartado:ld.oQueFoiDescartado||[],
-    oQueNaoSabe:ld.oQueNaoSabe||["A disponibilidade do gateway externo nesta rodada."],
-    sintese:ld.sintese||ld.fala||ld.decisao||"",
-    time:Date.now()
-  });
-  state.internal=state.internal.slice(-40);
-  talk(fromId,toId,String(ld.fala||ld.decisao||"Deliberação local concluída."),"FALLBACK LOCAL · OpenRouter indisponível");
-  renderOperationalThinking();
+  state.ai.model="conselho-prímoris";
+  state.ai.confidence=0;
+  log(name(fromId),"Nenhum especialista concluiu esta passagem: "+r.reason,"IA EXTERNA · aguardando retry");
   update();
-  return ld;
- }
-
+  return null;
+}
  state.ai.enabled=true;
  state.ai.elapsedMs=Math.round(performance.now()-startedAt);
  scoreAgent(fromId,true);
  audit({kind:"agent_success",cycle:state.cycle,agent:fromId,phase,confidence:r.data?.confianca||0});
- state.ai.model=r.model||"OpenRouter";
+ state.ai.model=r.model||r.provider||"Conselho PRIMORIS";
+ state.ai.provider=r.provider||"Conselho PRIMORIS";
  state.ai.last=r.data.decisao||r.data.fala||"deliberação recebida";
  state.ai.confidence=Math.max(0,Math.min(100,Number(r.data.confianca)||0));
 
@@ -475,7 +451,7 @@ async function realAgentCall({
   fromId,
   toId,
   speech,
-  "OpenRouter soberano · "+phase+" · confiança "+state.ai.confidence+"/100"
+  (r.provider||"Conselho PRIMORIS")+" · "+phase+" · confiança "+state.ai.confidence+"/100"
  );
 
  if(d.objetivo)log(name(fromId),"Objetivo: "+d.objetivo,"deliberação");
@@ -493,7 +469,7 @@ async function cycle(){
  while(state.paused){await sleep(300);if(state.cancelRequested)return;}
  if(state.cancelRequested){state.cancelRequested=false;return;}
  state.cycle++;
- $("statusText").textContent="OPENROUTER NO COMANDO";
+ $("statusText").textContent="CONSELHO DE IAS NO COMANDO";
  update();
 
  state.environment.evidencias=[
@@ -502,7 +478,7 @@ async function cycle(){
   "ações do laboratório reversíveis"
  ].slice(-20);
 
- log("NÚCLEO","Ciclo "+state.cycle+" iniciado. OpenRouter assume a deliberação central.","soberania ativada · budget guard ativo");
+ log("NÚCLEO","Ciclo "+state.cycle+" iniciado. Cada especialista consulta sua IA designada; OpenRouter arbitra o fechamento.","conselho PRIMORIS · participação externa em todas as etapas");
 
  const prior=searchMemory(state.mission,{project:"autonomous",limit:8});
  if(prior.length)log("MEMÓRIA","Contexto relevante recuperado: "+prior.map(x=>x.content).join(" | "),"memória ativa");
