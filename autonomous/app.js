@@ -4,6 +4,7 @@ import { sovereignMemory, agentTemporaryMemory } from "./sovereign-memory.js";
 import { scoreAgent, isDisabled } from "./agent-reputation.js";
 import { classifyPriority, containsSensitiveData, requiresHumanApproval } from "./sovereign-policy.js";
 import { chooseMode } from "./decision-router.js";
+import { localDeliberation } from "./local-fallback.js";
 import { askAI } from "./ai-engine.js";
 
 const AGENTS=[
@@ -202,6 +203,13 @@ async function realAgentCall({
  setActive([fromId]);
 
  const routing=chooseMode({sensitive:containsSensitiveData(JSON.stringify({mission:state.mission,instruction})),needsCurrent:phase.includes("PESQUISA"),complexity:phase.includes("DECISÃO")?"high":"medium",localAvailable:false});
+ if(state.strictLocal){
+  const local=localDeliberation({role,phase,mission:state.mission,instruction,state});
+  state.ai.calls++; state.ai.enabled=true; state.ai.model="local-fallback"; state.ai.confidence=local.confianca||70; state.ai.last=local.decisao;
+  audit({kind:"local_fallback",cycle:state.cycle,phase,role});
+  talk(fromId,toId,local.fala,"FALLBACK LOCAL · nenhum dado enviado externamente");
+  update(); return local;
+ }
  audit({kind:"routing",cycle:state.cycle,phase,mode:state.strictLocal?"local":routing.mode,reason:state.strictLocal?"modo estritamente local":routing.reason});
  const r=await askAI({
   mission:state.mission,
