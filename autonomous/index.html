@@ -29,6 +29,14 @@
   <div id="isaacObservation" class="isaacObservation"></div>
 </section>
 
+<section class="conclusions panel">
+  <div class="panelHead">
+    <b>CONCLUSÕES DOS AGENTES</b>
+    <span>onde chegaram · o que decidiram · o que ainda falta provar</span>
+  </div>
+  <div id="conclusions" class="conclusionsLog"></div>
+</section>
+
 <section class="operational panel">
   <div class="panelHead">
     <b>DELIBERAÇÃO OPERACIONAL</b>
@@ -140,6 +148,30 @@ function renderIsaacObservationFallback(s){
  const summary=Array.isArray(o.summary)?o.summary:[];
  isaacObservationBox.innerHTML='<div class="observationGrid"><div class="obsCard"><label>CONEXÃO</label><strong>'+escapeHtml(o.available?'ONLINE':'AGUARDANDO')+'</strong><small>'+escapeHtml(o.source||'coleta real')+'</small></div><div class="obsCard"><label>VOZ</label><strong>'+escapeHtml(o.system?.voice?'CONFIGURADA':'NÃO CONFIRMADA')+'</strong><small>status do TTS</small></div><div class="obsCard"><label>EVENTOS</label><strong>'+summary.length+'</strong><small>observações</small></div></div><div class="obsSummary">'+summary.slice(-12).reverse().map(x=>'<div class="obsItem"><time>'+escapeHtml(x.time||'')+'</time><b>'+escapeHtml(x.kind||'OBSERVAÇÃO')+'</b><span>'+escapeHtml(x.text||'')+'</span></div>').join('')+'</div>';
 }
+function renderConclusions(s){
+ const box=document.getElementById("conclusions");
+ if(!box)return;
+ const internal=Array.isArray(s?.internal)?s.internal:[];
+ const recent=internal.slice(-12);
+ const last=recent[recent.length-1];
+ const decision=s?.decision||"Ainda não existe uma decisão consolidada.";
+ const lastIdea=Array.isArray(s?.ideas)?s.ideas.slice(-1)[0]:null;
+ const idea=typeof lastIdea==="string"?lastIdea:lastIdea?.text||"Nenhuma melhoria candidata registrada.";
+ const test=last?.criterio_verificacao||last?.criterio||"O teste verificável ainda precisa ser definido.";
+ const unknown=Array.isArray(last?.oQueNaoSabe)?last.oQueNaoSabe.join(" · "):(last?.oQueNaoSabe||"Nenhuma lacuna registrada.");
+ box.innerHTML=
+  '<div class="conclusionHero"><label>CONCLUSÃO ATUAL</label><strong>'+escapeHtml(decision)+'</strong><small>'+escapeHtml(s?.ai?.model||"IA externa / fallback")+' · '+escapeHtml(s?.ai?.phase||"aguardando")+'</small></div>'+
+  '<div class="conclusionGrid">'+
+   '<div><label>ÚLTIMA MELHORIA</label><p>'+escapeHtml(idea)+'</p></div>'+ 
+   '<div><label>ÚLTIMA SÍNTESE</label><p>'+escapeHtml(last?.sintese||last?.inferencia||"Ainda não consolidada.")+'</p></div>'+ 
+   '<div><label>O QUE FOI VERIFICADO</label><p>'+escapeHtml(last?.fatos?(Array.isArray(last.fatos)?last.fatos.join(" · "):last.fatos):"Nenhum fato confirmado nesta etapa.")+'</p></div>'+ 
+   '<div><label>O QUE AINDA NÃO SABEM</label><p>'+escapeHtml(unknown)+'</p></div>'+ 
+   '<div><label>TESTE NECESSÁRIO</label><p>'+escapeHtml(test)+'</p></div>'+ 
+   '<div><label>PRÓXIMO PASSO</label><p>'+escapeHtml(last?.planoB?(Array.isArray(last.planoB)?last.planoB.join(" · "):last.planoB):"Continuar a investigação com o próximo agente.")+'</p></div>'+ 
+  '</div>'+ 
+  '<div class="conclusionTrail">'+recent.map((x,i)=>'<div><b>'+(i+1)+'. '+escapeHtml(x.agent||"AGENTE")+'</b><span>'+escapeHtml(x.sintese||x.inferencia||"sem síntese")+'</span></div>').join("")+'</div>';
+}
+
 function renderThoughts(list){
  thought.innerHTML=(list||[]).slice(-30).reverse().map(x=>{
   const fields=[["PREMISSAS",x.premissas],["FATOS",x.fatos],["HIPÓTESES",x.hipoteses],["INFERÊNCIA",x.inferencia],["AUTOCRÍTICA",x.autocritica],["CONTRAEXEMPLO",x.contraexemplo],["RISCOS",x.riscos],["PLANO B",x.planoB],["2ª ORDEM",x.impactoSegundaOrdem],["DESCARTADO",x.oQueFoiDescartado],["NÃO SABE",x.oQueNaoSabe],["SÍNTESE",x.sintese]].filter(a=>Array.isArray(a[1])?a[1].length:a[1]);
@@ -212,6 +244,7 @@ function poll(){
   cycle.textContent="CICLO "+(s.cycle||0);
   renderConversation(s.conversation||[]);
   renderThoughts(s.internal||[]);
+  renderConclusions(s);
   status.textContent=s.ai?.phase||"IA EXTERNA · DELIBERANDO";
   const last=(s.conversation||[]).slice(-1)[0];
   active.textContent=last?agentName(last.from)+" → "+agentName(last.to||"NÚCLEO")+" · "+(last.source||"NÚCLEO"):"Aguardando agentes...";
