@@ -213,10 +213,10 @@ const ROLE_PROVIDER = {
   observer: "gemini",
   explorer: "groq",
   researcher: "cloudflare",
-  critic: "openai",
+  critic: "openrouter",
   redteam: "groq",
   guardian: "cloudflare",
-  strategist: "openai",
+  strategist: "openrouter",
   builder: "gemini",
   executor: "groq",
   verifier: "cloudflare",
@@ -238,7 +238,7 @@ function providerForRole(role) {
   if(key.includes("observador")||key.includes("observer")||key.includes("construtor")||key.includes("builder")) return "gemini";
   if(key.includes("explorador")||key.includes("explorer")||key.includes("red team")||key.includes("executor")||key.includes("memória")||key.includes("memory")) return "groq";
   if(key.includes("pesquisador")||key.includes("researcher")||key.includes("guardião")||key.includes("guardian")||key.includes("verificador")||key.includes("verifier")) return "cloudflare";
-  if(key.includes("crítico")||key.includes("critic")||key.includes("estrategista")||key.includes("strategist")) return providerConfigured("openai") ? "openai" : "openrouter";
+  if(key.includes("crítico")||key.includes("critic")||key.includes("estrategista")||key.includes("strategist")) return "openrouter";
   return ROLE_PROVIDER[key] || "openrouter";
 }
 
@@ -384,7 +384,7 @@ async function callCloudflare(body) {
 
 async function callCouncilProvider(body) {
   const preferred = providerForRole(body.role);
-  // Se um provedor falhar ou passar de 17s, tenta imediatamente o próximo.
+  // Se um provedor falhar ou passar de 10s, tenta imediatamente o próximo.
   // A ordem mantém o especialista preferido primeiro, depois os demais provedores disponíveis.
   const order = [preferred, "openrouter", "gemini", "groq", "cloudflare"]
     .filter((x, i, a) => a.indexOf(x) === i);
@@ -403,7 +403,7 @@ async function callCouncilProvider(body) {
       errors.push(provider + ": " + String(e.message || e));
     }
   }
-  throw new Error("Nenhum provedor disponível para " + String(body.role || "agente") + " após 17s por tentativa. " + errors.join(" | "));
+  throw new Error("Nenhum provedor disponível para " + String(body.role || "agente") + " após 10s por tentativa. " + errors.join(" | "));
 }
 
 async function callOpenRouter(body) {
