@@ -279,7 +279,7 @@ async function callOpenAICompatible(provider, body) {
     "https://openrouter.ai/api/v1/chat/completions";
   if (!key) throw new Error(provider.toUpperCase() + "_API_KEY não configurada.");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25000);
+  const timer = setTimeout(() => controller.abort(), 17000);
   try {
     const payload = {
       model: PROVIDER_MODELS[provider],
@@ -401,7 +401,7 @@ async function callCouncilProvider(body) {
       errors.push(provider + ": " + String(e.message || e));
     }
   }
-  throw new Error("Nenhum provedor disponível para " + String(body.role || "agente") + ". " + errors.join(" | "));
+  throw new Error("Nenhum provedor disponível para " + String(body.role || "agente") + " após 17s por tentativa. " + errors.join(" | "));
 }
 
 async function callOpenRouter(body) {
@@ -427,7 +427,7 @@ async function callOpenRouter(body) {
   });
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 22000);
+  const timer = setTimeout(() => controller.abort(), 17000);
 
   try {
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
