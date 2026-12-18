@@ -384,7 +384,9 @@ async function callCloudflare(body) {
 
 async function callCouncilProvider(body) {
   const preferred = providerForRole(body.role);
-  const order = [preferred, ...(preferred === "openrouter" ? [] : ["openrouter"])]
+  // Se um provedor falhar ou passar de 17s, tenta imediatamente o próximo.
+  // A ordem mantém o especialista preferido primeiro, depois os demais provedores disponíveis.
+  const order = [preferred, "openrouter", "gemini", "groq", "cloudflare"]
     .filter((x, i, a) => a.indexOf(x) === i);
   const errors = [];
   for (const provider of order) {
