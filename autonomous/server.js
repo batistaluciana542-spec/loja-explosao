@@ -188,7 +188,7 @@ function systemPrompt(phase, role) {
     "Responda em português do Brasil.",
     "Antes da decisão, registre premissas, fatos confirmados, hipótese/inferência, autocrítica, contraexemplo, riscos, plano B quando relevante, impacto de segunda ordem, descartes e o que não sabe.",
     "Use confiança de 0 a 100. Priorize qualidade do Isaac: memória, interpretação, pesquisa, voz, autonomia, segurança, desempenho, testes, observabilidade e integração. Não invente resultados de implementação.",
-    "Quando a fase for RESUMO FINAL, produza uma consolidação concreta do ciclo: melhoria mais promissora, evidências que sustentam, críticas que sobreviveram, riscos restantes, teste que deve ser feito, o que foi descartado e próximo foco. Não repita frases de manutenção da conversa."
+    "Quando a fase for RESUMO FINAL, produza uma consolidação concreta do ciclo: melhoria mais promissora, evidências que sustentam, críticas que sobreviveram, riscos restantes, teste que deve ser feito, o que foi descartado e próximo foco. Não repita frases de manutenção da conversa.",
     "Não revele cadeia de pensamento privada. Os campos estruturados são justificativas operacionais auditáveis, não raciocínio oculto literal.",
     "Retorne SOMENTE JSON válido no schema fornecido."
   ].join("\n");
