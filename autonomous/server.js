@@ -238,7 +238,7 @@ function providerForRole(role) {
   if(key.includes("observador")||key.includes("observer")||key.includes("construtor")||key.includes("builder")) return "gemini";
   if(key.includes("explorador")||key.includes("explorer")||key.includes("red team")||key.includes("executor")||key.includes("memória")||key.includes("memory")) return "groq";
   if(key.includes("pesquisador")||key.includes("researcher")||key.includes("guardião")||key.includes("guardian")||key.includes("verificador")||key.includes("verifier")) return "cloudflare";
-  if(key.includes("crítico")||key.includes("critic")||key.includes("estrategista")||key.includes("strategist")) return "openai";
+  if(key.includes("crítico")||key.includes("critic")||key.includes("estrategista")||key.includes("strategist")) return providerConfigured("openai") ? "openai" : "openrouter";
   return ROLE_PROVIDER[key] || "openrouter";
 }
 
@@ -513,7 +513,7 @@ const server = http.createServer(async (req, res) => {
       status: "online",
       provider: "Conselho PRIMORIS",
       model: MODEL,
-      sovereignty: "OpenRouter como árbitro + especialistas Gemini/Groq/OpenAI/Cloudflare",
+      sovereignty: "OpenRouter como árbitro + especialistas Gemini/Groq/Cloudflare; OpenAI opcional com fallback automático para OpenRouter",
       maxReasoning: true,
       autoRouterCostTier: "max",
       structuredOutputs: true,
@@ -562,7 +562,7 @@ const server = http.createServer(async (req, res) => {
   return send(res, 404, {
     ok: false,
     error: "Rota não encontrada.",
-    routes: ["GET /", "GET /health", "POST /api/ai"]
+    routes: ["GET /", "GET /health", "GET /api/isaac-observation", "POST /api/ai"]
   });
 });
 
