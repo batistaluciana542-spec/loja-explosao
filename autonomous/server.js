@@ -279,7 +279,7 @@ async function callOpenAICompatible(provider, body) {
     "https://openrouter.ai/api/v1/chat/completions";
   if (!key) throw new Error(provider.toUpperCase() + "_API_KEY não configurada.");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 17000);
+  const timer = setTimeout(() => controller.abort(), 10000);
   try {
     const payload = {
       model: PROVIDER_MODELS[provider],
@@ -429,7 +429,7 @@ async function callOpenRouter(body) {
   });
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 17000);
+  const timer = setTimeout(() => controller.abort(), 10000);
 
   try {
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
