@@ -242,6 +242,26 @@ function providerForRole(role) {
   return ROLE_PROVIDER[key] || "openrouter";
 }
 
+function normalizeCouncilResult(value){
+  const r = value && typeof value === "object" && !Array.isArray(value) ? {...value} : {};
+  const strings = [
+    r.sintese, r.fala, r.decisao, r.conclusao, r.conclusão, r.resposta,
+    r.answer, r.summary, r.objetivo, r.acao, r.plano
+  ].filter(v => typeof v === "string" && v.trim());
+  if(!r.fala && strings.length) r.fala = strings[0].trim();
+  if(!r.sintese && strings.length) r.sintese = strings[0].trim();
+  if(!r.decisao && strings.length) r.decisao = strings[0].trim();
+  if(!r.fala){
+    const compact = Object.entries(r)
+      .filter(([k,v]) => !["confianca"].includes(k) && v != null)
+      .map(([k,v]) => k.toUpperCase()+": "+(Array.isArray(v)?v.join(" · "):typeof v==="object"?JSON.stringify(v):String(v)))
+      .join("\n");
+    if(compact) r.fala = compact.slice(0,7000);
+  }
+  if(!r.sintese) r.sintese = r.fala || "";
+  return r;
+}
+
 function extractJsonText(text) {
   const raw = String(text || "").trim()
     .replace(/^\u0060\u0060\u0060(?:json)?\s*/i, "")
@@ -306,6 +326,7 @@ async function callOpenAICompatible(provider, body) {
     let result;
     try { result = JSON.parse(extractJsonText(text)); }
     catch { throw new Error(provider + " não retornou JSON válido."); }
+    result = normalizeCouncilResult(result);
     return { ok: true, result, provider: provider === "openai" ? "OpenAI" : provider === "groq" ? "Groq" : "OpenRouter", model: data?.model || PROVIDER_MODELS[provider], usage: data?.usage || null };
   } finally {
     clearTimeout(timer);
